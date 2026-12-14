@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event Attendee Prioritizer</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --ink: #14171f; --muted: #5d6576; --line: #e3e6ec;
+    --accent: #2f5bea; --accent-ink: #fff; --accent-soft: #eef2ff; --good: #1f8a4c; --mid: #b7791f; --low: #a23b3b;
+    --chip: #eef2ff; --chip-ink: #2a3b8f; --neg: #fdecec; --neg-ink: #8f2a2a;
+    --grid: #d9dde4; --gridhead: #f1f3f6;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 28px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; letter-spacing: -0.01em; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .badge { margin-left: auto; font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.live { color: var(--good); border-color: #bfe3cc; background: #effaf3; }
+  button, .btn { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 7px 12px; cursor: pointer; color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  button:hover, .btn:hover { border-color: #c3c8d3; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; padding: 9px 18px; }
+  .primary:hover { border-color: var(--accent); filter: brightness(1.05); }
+  .ghost { border-color: transparent; background: transparent; color: var(--muted); }
+
+  .stepper { display: flex; align-items: center; padding: 16px 28px 0; max-width: 1400px; margin: 0 auto; }
+  .stp { display: flex; align-items: center; gap: 10px; background: none; border: none; padding: 6px 4px; color: var(--muted); font-weight: 500; cursor: default; text-align: left; }
+  .stp .num { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--grid); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; background: #fff; flex: none; }
+  .stp.active { color: var(--ink); }
+  .stp.active .num { border-color: var(--accent); background: var(--accent); color: #fff; }
+  .stp.done { color: var(--ink); cursor: pointer; }
+  .stp.done .num { border-color: var(--good); background: #effaf3; color: var(--good); }
+  .stp .meta { font-size: 12px; color: var(--muted); font-weight: 400; }
+  .bar { flex: 1; height: 1.5px; background: var(--grid); margin: 0 14px; min-width: 30px; }
+
+  main { max-width: 1400px; margin: 0 auto; padding: 16px 28px 28px; }
+  .page { display: none; }
+  .page.active { display: block; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 12px; }
+  .footer { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 16px; }
+  .footer .why { margin-right: auto; color: var(--muted); font-size: 13px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  label.f { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 5px; }
+  input[type=text], input[type=date], textarea, select { width: 100%; font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  textarea { resize: vertical; }
+  input:focus, textarea:focus, select:focus { outline: 2px solid #c9d5ff; border-color: var(--accent); }
+  .field + .field { margin-top: 14px; }
+
+  .s1 { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: start; }
+  .drop { display: block; border: 1.5px dashed #c3c8d3; border-radius: 10px; padding: 26px 16px; text-align: center; cursor: pointer; background: #fbfbfc; transition: background .15s, border-color .15s; }
+  .drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop .big { font-weight: 600; margin-bottom: 4px; }
+  .drop .small { color: var(--muted); font-size: 12px; }
+  .fileinfo { display: none; margin-top: 10px; padding: 10px 12px; border: 1px solid #bfe3cc; background: #effaf3; border-radius: 8px; font-size: 13px; }
+  .fileinfo b { word-break: break-all; }
+  .mapping { margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .mapping .ok { color: var(--good); font-weight: 600; }
+  .mapping .bad { color: var(--low); font-weight: 600; }
+  .or { text-align: center; color: var(--muted); font-size: 12px; margin: 10px 0; }
+  .linkbtn { background: none; border: none; color: var(--accent); padding: 0; font-weight: 500; }
+
+  .preview-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  .preview-head h2 { margin: 0; }
+  .preview-head .meta { color: var(--muted); font-size: 13px; }
+  .sheet { border: 1px solid var(--grid); border-radius: 6px; overflow: auto; max-height: 560px; background: #fff; }
+  .sheet table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 13px; }
+  .sheet th, .sheet td { border-right: 1px solid var(--grid); border-bottom: 1px solid var(--grid); padding: 6px 10px; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; height: 30px; }
+  .sheet thead th { position: sticky; background: var(--gridhead); font-weight: 600; text-align: left; z-index: 2; }
+  .sheet thead tr.letters th { top: 0; font-weight: 500; color: var(--muted); text-align: center; font-size: 11px; height: 24px; padding: 3px 10px; }
+  .sheet thead tr.names th { top: 24px; }
+  .sheet .rn { position: sticky; left: 0; background: var(--gridhead); color: var(--muted); text-align: right; font-size: 11px; width: 44px; min-width: 44px; z-index: 1; }
+  .sheet thead .rn { z-index: 3; }
+  .sheet tbody tr:hover td:not(.rn) { background: #f7f9ff; }
+  .sheet td[contenteditable] { cursor: text; }
+  .sheet td[contenteditable]:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: #fff !important; white-space: normal; overflow: visible; text-overflow: clip; }
+  .sheet td.edited { background: #fffbea; }
+  .sheet .rn .del { display: none; border: none; background: none; color: var(--low); padding: 0 2px; font-size: 13px; line-height: 1; cursor: pointer; }
+  .sheet tbody tr:hover .rn .rnum { display: none; }
+  .sheet tbody tr:hover .rn .del { display: inline; }
+  .sheet-tools { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+  .sheet-tools .sp { margin-left: auto; display: flex; gap: 6px; }
+  .sheet-tools button { font-size: 12px; padding: 4px 9px; }
+  .colrole { display: inline-block; margin-left: 6px; font-size: 10px; font-weight: 600; padding: 1px 5px; border-radius: 4px; background: var(--chip); color: var(--chip-ink); text-transform: uppercase; letter-spacing: .03em; }
+  .empty { text-align: center; color: var(--muted); padding: 70px 20px; }
+  .empty .big { font-size: 15px; color: var(--ink); margin-bottom: 6px; }
+
+  .s2 { display: grid; grid-template-columns: 1fr 340px; gap: 20px; align-items: start; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; min-height: 26px; }
+  .chip { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--chip); color: var(--chip-ink); }
+  .chip.neg { background: var(--neg); color: var(--neg-ink); }
+  .chip.k { background: #f1f2f5; color: var(--muted); }
+  .presets { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .presets button { font-size: 12px; padding: 4px 9px; }
+  .recap { font-size: 13px; color: var(--muted); }
+  .recap b { color: var(--ink); }
+  .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+  .check input { margin-top: 3px; }
+
+  .summary { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; margin-bottom: 14px; font-size: 13px; color: var(--muted); }
+  .summary b { color: var(--ink); }
+  .summary .actions { margin-left: auto; display: flex; gap: 8px; }
+  .icpline { font-size: 12px; color: var(--muted); font-style: italic; margin: -6px 0 14px; }
+  .progress { padding: 40px 20px; text-align: center; }
+  .spinner { width: 28px; height: 28px; border: 3px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #log { font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; max-height: 140px; overflow: auto; white-space: pre-wrap; text-align: left; max-width: 760px; margin: 14px auto 0; }
+  details.logbox { margin-top: 14px; font-size: 12px; color: var(--muted); }
+  details.logbox pre { font: 12px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; background: #fafbfc; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; max-height: 160px; overflow: auto; }
+  .results table { width: 100%; border-collapse: collapse; }
+  .results th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .results td { padding: 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.item { cursor: pointer; }
+  tr.item:hover td { background: #fafbff; }
+  .rank { font-weight: 700; color: var(--muted); width: 32px; }
+  .score { width: 92px; }
+  .scorebox { display: flex; align-items: center; gap: 8px; }
+  .scorenum { font-weight: 700; width: 26px; text-align: right; }
+  .sbar { flex: 1; height: 6px; background: #eef0f4; border-radius: 3px; overflow: hidden; }
+  .sbar > span { display: block; height: 100%; }
+  .person .n { font-weight: 600; }
+  .person .t, .co .f { color: var(--muted); font-size: 12px; }
+  .co .n { font-weight: 500; }
+  .tag { white-space: nowrap; font-size: 11px; padding: 1px 6px; border-radius: 4px; margin-left: 6px; vertical-align: 1px; }
+  .tag.mock { background: #fff6e5; color: #8a5a00; }
+  .tag.ver { background: #effaf3; color: var(--good); }
+  tr.detail td { background: #fbfbfd; font-size: 12px; color: var(--muted); }
+  .bd { display: flex; gap: 14px; flex-wrap: wrap; }
+  .bd b { color: var(--ink); font-weight: 600; }
+  .more { margin-top: 12px; }
+  .err { color: var(--low); }
+  .saved-banner { font-size: 12px; color: #8a5a00; background: #fff6e5; border-radius: 7px; padding: 6px 10px; margin-bottom: 12px; }
+
+  #drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 460px; background: #fff; border-left: 1px solid var(--line); box-shadow: -12px 0 40px rgba(20,23,31,.12); transform: translateX(100%); transition: transform .2s; z-index: 10; display: flex; flex-direction: column; }
+  #drawer.open { transform: none; }
+  #drawer .dh { display: flex; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+  #drawer .dh h2 { margin: 0; font-size: 15px; }
+  #drawer .dh button { margin-left: auto; }
+  #runs { overflow: auto; padding: 8px 18px 18px; }
+  .run { border: 1px solid var(--line); border-radius: 9px; padding: 12px; margin-top: 10px; }
+  .run .ev { font-weight: 600; }
+  .run .when, .run .icp, .run .top { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .run .icp { font-style: italic; }
+  .run .acts { display: flex; gap: 6px; margin-top: 8px; }
+  .run .acts button, .run .acts a { font-size: 12px; padding: 4px 9px; }
+  .s1 > *, .s2 > * { min-width: 0; }
+  .ctx-top { display: flex; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
+  .ctx-top .linkbtn { margin-left: auto; }
+  .ctx-title { font-size: 16px; font-weight: 600; }
+  .ctx-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .ctx { display: flex; flex-direction: column; gap: 8px; }
+  .ctx.filled { border-color: #c9d5ff; }
+  .ctx-h { display: flex; align-items: baseline; gap: 8px; }
+  .ctx-h h2 { margin: 0; }
+  .ctx-h .opt, .ctx-h .req { font-size: 11px; color: var(--muted); }
+  .ctx-h .req { color: var(--accent); font-weight: 600; }
+  .ctx-sub { font-size: 12px; color: var(--muted); margin-top: -4px; }
+  .ctx-tools { display: flex; align-items: center; gap: 8px; }
+  .ctx-tools .fname { font-size: 12px; color: var(--good); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .btn.small { font-size: 12px; padding: 4px 9px; }
+  .ctx textarea { font-size: 13px; }
+  .ctx-status { font-size: 12px; color: var(--muted); min-height: 16px; }
+  .ctx-status .sum { color: var(--ink); }
+  .ctx .chips { gap: 6px; }
+  .chip .x { border: none; background: none; padding: 0 0 0 4px; color: inherit; opacity: .55; cursor: pointer; font-size: 12px; }
+  .chip .x:hover { opacity: 1; }
+  .chip.c-company { background: #f3efff; color: #5a3aa8; }
+  .chip.c-product { background: #e9f7f1; color: #1d6b4c; }
+  .chip.k2 { background: #f1f2f5; color: var(--muted); }
+  .mini-spin { display: inline-block; width: 10px; height: 10px; border: 2px solid var(--accent-soft); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; margin-right: 5px; }
+  .saved-bar { display: none; align-items: center; gap: 6px; font-size: 12px; color: var(--good); background: #effaf3; border: 1px solid #cfe9d8; border-radius: 8px; padding: 6px 8px; }
+  .saved-bar .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .saved-bar .acts { margin-left: auto; display: flex; gap: 4px; flex: none; }
+  .saved-bar button, .saved-bar label { font-size: 11px; padding: 2px 7px; }
+  .ctx.saved .saved-bar { display: flex; }
+  .ctx.saved textarea, .ctx.saved .ctx-tools { display: none; }
+  .settings-row { display: flex; align-items: center; gap: 22px; margin-top: 16px; padding: 14px 20px; flex-wrap: wrap; }
+  .settings-row .recap { margin-right: auto; }
+  .settings-row .sr { width: 200px; }
+  .reason { max-width: 560px; }
+  .reason .rule { margin-top: 4px; font-size: 12px; color: var(--muted); }
+  .tierbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 14px; }
+  .tier { border-radius: 999px; padding: 6px 12px; font-size: 13px; gap: 6px; }
+  .tier b { font-weight: 700; }
+  .tier .rg { font-size: 11px; color: var(--muted); }
+  .tier .tick { width: 12px; display: inline-block; text-align: center; font-weight: 700; }
+  .tier.t-strong.on { background: #effaf3; border-color: var(--good); color: var(--good); }
+  .tier.t-medium.on { background: #fff6e5; border-color: var(--mid); color: #8a5a00; }
+  .tier.t-poor.on { background: var(--neg); border-color: var(--low); color: var(--low); }
+  .tierhint { font-size: 12px; color: var(--muted); }
+  .tierbar .exp { margin-left: auto; }
+  .btn.disabled { opacity: .5; pointer-events: none; }
+  .notes-panel { margin-top: 16px; }
+  .notes-grid { display: grid; grid-template-columns: 380px 1fr; gap: 20px; align-items: start; }
+  .notes-add { display: flex; flex-direction: column; gap: 8px; }
+  .notes-add .row { display: flex; gap: 8px; align-items: center; }
+  .notes-list { display: flex; flex-direction: column; gap: 10px; max-height: 460px; overflow: auto; }
+  .note { border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; }
+  .note .nh { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--muted); }
+  .note .nh .acts { margin-left: auto; display: flex; gap: 4px; }
+  .note .nh button { font-size: 11px; padding: 2px 7px; }
+  .note .ns { font-size: 13px; margin: 4px 0 6px; }
+  .note textarea { margin: 6px 0; font-size: 13px; }
+  .chip.c-note { background: #fff4e8; color: #8a4b00; }
+  .tag.met { background: #fff4e8; color: #8a4b00; }
+  .tag.chk { background: var(--neg); color: var(--neg-ink); }
+  .metline { margin-top: 4px; font-size: 12px; color: #8a4b00; }
+  .tier.t-met.on { background: #fff4e8; border-color: #c77a1a; color: #8a4b00; }
+  .sigs { max-width: 300px; font-size: 12px; }
+  .sig { margin-bottom: 6px; line-height: 1.35; }
+  .sig .st { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 1px 5px; border-radius: 4px; margin-right: 4px; }
+  .sig .st.Intent { background: #eef2ff; color: #2a3b8f; }
+  .sig .st.News { background: #e9f7f1; color: #1d6b4c; }
+  .sig .st.Scoop { background: #f3efff; color: #5a3aa8; }
+  .sig .sd { color: var(--muted); }
+  .sig a { color: inherit; }
+  .zi-btn { background: #fff; border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  #ziModal { position: fixed; inset: 0; background: rgba(20,23,31,.35); display: none; align-items: center; justify-content: center; z-index: 20; }
+  #ziModal.open { display: flex; }
+  #ziModal .box { background: #fff; border-radius: 12px; width: 480px; max-width: 92vw; padding: 22px; box-shadow: 0 20px 60px rgba(20,23,31,.25); }
+  #ziModal h3 { margin: 0 0 4px; font-size: 16px; }
+  #ziModal .facts { font-size: 13px; color: var(--muted); margin: 12px 0; line-height: 1.6; }
+  #ziModal .facts b { color: var(--ink); }
+  #ziModal .match { font-size: 13px; margin: 10px 0; padding: 8px 10px; border-radius: 8px; background: #fafbfc; border: 1px solid var(--line); max-height: 160px; overflow: auto; }
+  #ziModal .match .um { color: var(--low); font-size: 12px; margin-top: 4px; }
+  #ziModal .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .zi-result { font-size: 13px; padding: 8px 12px; border-radius: 8px; margin: -4px 0 12px; background: #effaf3; border: 1px solid #cfe9d8; color: var(--good); }
+  .zi-result.bad { background: var(--neg); border-color: #f3c9c9; color: var(--neg-ink); }
+  @media (max-width: 1100px) { .notes-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 1100px) { .s1, .s2, .ctx-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Event Attendee Prioritizer</h1>
+    <div class="sub">Find the attendees worth meeting. Powered by ZoomInfo GTM.AI MCP.</div>
+  </div>
+  <span id="badge" class="badge">checking ZoomInfo…</span>
+  <button id="openHistory">Run history</button>
+</header>
+
+<nav class="stepper">
+  <button class="stp active" data-step="1"><span class="num">1</span><span>Attendees<div class="meta" id="m1">Event and attendee list</div></span></button>
+  <div class="bar"></div>
+  <button class="stp" data-step="2"><span class="num">2</span><span>Context<div class="meta" id="m2">Company, product, ICP</div></span></button>
+  <div class="bar"></div>
+  <button class="stp" data-step="3"><span class="num">3</span><span>Ranked list<div class="meta" id="m3">Results and export</div></span></button>
+</nav>
+
+<main>
+  <section class="page active" id="p1">
+    <div class="s1">
+      <div class="panel">
+        <h2>Event</h2>
+        <div class="field">
+          <label class="f" for="evName">Event name</label>
+          <input type="text" id="evName" placeholder="e.g. SaaStr Annual 2026" autocomplete="off">
+        </div>
+        <div class="field">
+          <label class="f" for="evDate">Event date <span style="font-weight:400">(optional)</span></label>
+          <input type="date" id="evDate">
+        </div>
+        <h2 style="margin-top:22px">Attendee list</h2>
+        <label class="drop" id="drop">
+          <input id="file" type="file" accept=".csv,text/csv,.tsv,.txt" hidden>
+          <div class="big">Upload CSV</div>
+          <div class="small">Click to choose, or drag a file here.<br>Needs name, title and company columns.</div>
+        </label>
+        <div class="fileinfo" id="fileinfo"></div>
+        <div class="mapping" id="mapping"></div>
+        <div class="or">or</div>
+        <div style="text-align:center"><button class="linkbtn" id="loadSample">Use the sample list (105 SaaStr speakers)</button></div>
+      </div>
+
+      <div class="panel">
+        <div class="preview-head"><h2>Preview</h2><span class="meta" id="pvMeta"></span></div>
+        <div id="preview"><div class="empty"><div class="big">No file yet</div>Upload an attendee CSV to preview it here.</div></div>
+      </div>
+    </div>
+    <div class="footer">
+      <span class="why" id="why1">Add an event name and an attendee list to continue.</span>
+      <button class="primary" id="confirm1" disabled>Confirm attendees →</button>
+    </div>
+  </section>
+
+  <section class="page" id="p2">
+    <div class="ctx-top">
+      <div>
+        <div class="ctx-title">Give the app your selling context</div>
+        <div class="hint" style="margin:2px 0 0">Saved once and reused for every run; change a card any time. Upload a .md or .txt file or type in each card. <span id="llmNote"></span></div>
+      </div>
+      <button id="loadSampleCtx" class="linkbtn">Load sample context (Pipewise)</button>
+    </div>
+    <div class="ctx-grid">
+      <div class="panel ctx" data-sec="company">
+        <div class="ctx-h"><h2>Our company</h2><span class="opt">optional</span></div>
+        <div class="ctx-sub">Who you are: what you do, size, stage, customers.</div>
+        <div class="ctx-tools"><label class="btn small">Upload .md / .txt<input type="file" accept=".md,.markdown,.txt,text/plain,text/markdown" hidden></label><span class="fname"></span></div>
+        <textarea rows="6" placeholder="Paste or type about your company…"></textarea>
+        <div class="ctx-status"></div>
+        <div class="chips"></div>
+      </div>
+      <div class="panel ctx" data-sec="product">
+        <div class="ctx-h"><h2>Product / service</h2><span class="opt">optional</span></div>
+        <div class="ctx-sub">What you sell: features, problems solved, who buys it.</div>
+        <div class="ctx-tools"><label class="btn small">Upload .md / .txt<input type="file" accept=".md,.markdown,.txt,text/plain,text/markdown" hidden></label><span class="fname"></span></div>
+        <textarea rows="6" placeholder="Paste or type about your product…"></textarea>
+        <div class="ctx-status"></div>
+        <div class="chips"></div>
+      </div>
+      <div class="panel ctx" data-sec="icp">
+        <div class="ctx-h"><h2>Ideal customer profile</h2><span class="req">required</span></div>
+        <div class="ctx-sub">Who you want to meet. These chips drive the score.</div>
+        <div class="ctx-tools"><label class="btn small">Upload .md / .txt<input type="file" accept=".md,.markdown,.txt,text/plain,text/markdown" hidden></label><span class="fname"></span></div>
+        <textarea rows="6" placeholder="Industries, company size, regions, titles to meet, who to exclude…"></textarea>
+        <div class="ctx-status"></div>
+        <div class="chips"></div>
+      </div>
+    </div>
+    <div class="panel notes-panel" id="notesPanel">
+      <div class="ctx-h"><h2>Meeting notes</h2><span class="opt">optional · saved for every run</span></div>
+      <div class="ctx-sub" style="margin:4px 0 12px">Rough notes from conversations you've already had. Attendees you've met (or colleagues at their company) get a "Met before" badge, a small score boost, and the note shapes their "why reach out" line.</div>
+      <div class="notes-grid">
+        <div class="notes-add">
+          <textarea id="noteText" rows="6" placeholder="e.g. Coffee with Priya Shah (VP Sales, Acme) on 10 Nov. Forecasts are a mess, team lives in spreadsheets. Wants a demo after Q4 budget lands…"></textarea>
+          <div class="row">
+            <button class="primary" id="addNote" style="padding:7px 14px">Add note</button>
+            <label class="btn small">Upload .txt / .md / .docx<input id="noteFile" type="file" accept=".txt,.md,.markdown,.docx,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple hidden></label>
+          </div>
+          <div class="ctx-status" id="noteStatus"></div>
+        </div>
+        <div class="notes-list" id="notesList"></div>
+      </div>
+    </div>
+    <div class="panel settings-row">
+      <div class="recap" id="recap"></div>
+      <div class="sr"><label class="f">Contacts to verify (if ticked)</label><select id="topN"><option>10</option><option selected>20</option><option>50</option></select></div>
+      <div class="sr"><label class="f">Data source</label><select id="mode"><option value="auto">ZoomInfo, mock fallback</option><option value="live">ZoomInfo only</option><option value="mock">Mock data (offline)</option></select></div>
+      <label class="check" style="max-width:260px"><input id="pullSignals" type="checkbox" checked> Pull ZoomInfo signals (intent, news, scoops) for strong fits and met-before attendees. Cached 7 days.</label>
+      <label class="check" style="max-width:280px"><input id="verify" type="checkbox"> Verify top contacts with ZoomInfo (LinkedIn and ZoomInfo title; about 1 credit each)</label>
+    </div>
+    <div class="footer">
+      <button class="ghost" id="back2">← Back</button>
+      <span class="why" id="why2"></span>
+      <button class="primary" id="confirm2" disabled>Confirm and rank →</button>
+    </div>
+  </section>
+
+  <section class="page" id="p3">
+    <div class="panel" id="p3body"></div>
+    <div class="footer">
+      <button class="ghost" id="back3">← Edit ICP</button>
+      <span class="why"></span>
+      <button id="newList">Start a new list</button>
+    </div>
+  </section>
+</main>
+
+<div id="ziModal"><div class="box">
+  <h3>Send to ZoomInfo</h3>
+  <div class="hint" style="margin:0">Creates a new contact audience in your ZoomInfo GTM Studio account.</div>
+  <div class="field" style="margin-top:14px"><label class="f" for="ziDest">Send to</label><select id="ziDest"></select></div>
+  <div class="field" id="ziNameField"><label class="f" for="ziName">Audience name</label><input type="text" id="ziName" maxlength="100"></div>
+  <div class="facts" id="ziFacts"></div>
+  <div class="match" id="ziMatch"></div>
+  <div id="ziStatus" class="ctx-status"></div>
+  <div class="acts"><button id="ziCancel">Cancel</button><button class="primary" id="ziGo">Create audience</button></div>
+</div></div>
+
+<aside id="drawer">
+  <div class="dh"><h2>Run history</h2><button id="closeHistory">Close</button></div>
+  <div id="runs"></div>
+</aside>
+
+<script>
+const PRESETS = [
+  'We sell an AI revenue intelligence platform to B2B SaaS and AI companies with 50-2000 employees in North America or Europe. Target CROs, VP Sales, Heads of Sales and RevOps leaders. Exclude investors.',
+  'We sell a real-time data streaming platform to data-heavy software companies with over 500 employees. Target CTOs, VP Engineering and Heads of Data. Exclude investors and media.',
+  'We sell global payroll to fast-growing startups with 100 to 1500 employees in Europe. Target CFOs, Heads of People and HR leaders.',
+];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const color = (s) => (s >= 75 ? 'var(--good)' : s >= 50 ? 'var(--mid)' : 'var(--low)');
+
+const state = { step: 1, maxStep: 1, csvText: '', fileName: '', rows: [], header: [], roles: {}, attendeeCount: 0, edits: 0, undo: [], editedCells: new Set() };
+let lastJob = null, lastResult = null, showAll = false, viewingSaved = null;
+
+/* ---------- Stepper ---------- */
+function go(step) {
+  state.step = step;
+  state.maxStep = Math.max(state.maxStep, step);
+  document.querySelectorAll('.page').forEach((p) => p.classList.toggle('active', p.id === 'p' + step));
+  document.querySelectorAll('.stp').forEach((s) => {
+    const n = +s.dataset.step;
+    s.classList.toggle('active', n === step);
+    s.classList.toggle('done', n !== step && n <= state.maxStep);
+  });
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll('.stp').forEach((s) => s.onclick = () => {
+  const n = +s.dataset.step;
+  if (n !== state.step && n <= state.maxStep && (n < 3 || lastResult)) go(n);
+});
+
+fetch('/api/status').then((r) => r.json()).then((s) => {
+  const b = $('badge');
+  if (s.live) { b.textContent = 'ZoomInfo MCP connected'; b.classList.add('live'); }
+  else { b.textContent = 'Mock mode (no ZoomInfo credentials)'; $('mode').value = 'mock'; }
+  llmOn = !!s.llm;
+  $('llmNote').textContent = s.llm ? `Each card is read by ${s.llmModel} and turned into the chips below it.` : 'No LLM key set, so the ICP is read with keyword rules and company/product highlights are off.';
+});
+
+/* ---------- Step 1: CSV parse + spreadsheet preview ---------- */
+function parseCsv(text) {
+  const rows = []; let row = [], field = '', inQ = false;
+  const s = String(text).replace(/^﻿/, '');
+  const first = s.split('\n')[0];
+  const delim = (first.match(/\t/g) || []).length > (first.match(/,/g) || []).length ? '\t' : ',';
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (inQ) { if (c === '"' && s[i + 1] === '"') { field += '"'; i++; } else if (c === '"') inQ = false; else field += c; }
+    else if (c === '"') inQ = true;
+    else if (c === delim) { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(field); field = ''; if (row.some((x) => x.trim())) rows.push(row); row = []; }
+    else field += c;
+  }
+  row.push(field); if (row.some((x) => x.trim())) rows.push(row);
+  return rows;
+}
+function detectRoles(header) {
+  const h = header.map((x) => x.trim().toLowerCase());
+  const find = (res) => h.findIndex((x) => res.some((r) => r.test(x)));
+  const roles = {};
+  let i = find([/^name$/, /full.?name/, /attendee/, /^contact/]);
+  if (i >= 0) roles[i] = 'Name';
+  else { const f = find([/first/]), l = find([/last/]); if (f >= 0) roles[f] = 'First name'; if (l >= 0) roles[l] = 'Last name'; }
+  i = find([/title/, /role/, /position/]); if (i >= 0) roles[i] = 'Title';
+  i = find([/company/, /organi[sz]ation/, /account/, /employer/]); if (i >= 0) roles[i] = 'Company';
+  return roles;
+}
+function colLetter(n) { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+
+function loadCsv(text, fileName) {
+  const rows = parseCsv(text);
+  Object.assign(state, { csvText: text, fileName, header: rows[0] || [], rows: rows.slice(1), edits: 0, undo: [], editedCells: new Set() });
+  state.roles = detectRoles(state.header);
+  state.attendeeCount = state.rows.length;
+  if (!$('evName').value.trim()) {
+    $('evName').value = fileName === 'saastr_speakers.csv' ? 'SaaStr Annual 2026'
+      : fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+  renderPreview(); validate1();
+}
+
+function renderPreview() {
+  const { header, rows, roles } = state;
+  const fi = $('fileinfo');
+  fi.style.display = 'block';
+  fi.innerHTML = `<b>${esc(state.fileName)}</b><br>${state.attendeeCount} attendees · ${header.length} columns`;
+  const vals = Object.values(roles);
+  const has = (r) => (r === 'Name' ? vals.includes('Name') || vals.includes('First name') : vals.includes(r));
+  $('mapping').innerHTML = 'Columns found: ' + ['Name', 'Title', 'Company'].map((r) => `<span class="${has(r) ? 'ok' : 'bad'}">${has(r) ? '✓' : '✗'} ${r}</span>`).join(' &nbsp; ');
+  $('pvMeta').textContent = `${rows.length} rows × ${header.length} columns${state.edits ? ` · ${state.edits} edit${state.edits > 1 ? 's' : ''}` : ''}`;
+  if (state.edits) fi.innerHTML += ' · <span style="color:#8a5a00">edited</span>';
+  const MAX = 500;
+  const prevScroll = document.querySelector('.sheet') ? [document.querySelector('.sheet').scrollTop, document.querySelector('.sheet').scrollLeft] : null;
+  $('preview').innerHTML = `<div class="sheet-tools">Click a cell to edit it. Hover a row number and click ✕ to delete the row.
+      <span class="sp"><button id="undoDel" ${state.undo.length ? '' : 'disabled'}>Undo delete</button><button id="addRow">+ Add row</button></span></div>
+    <div class="sheet"><table>
+    <thead>
+      <tr class="letters"><th class="rn"></th>${header.map((_, i) => `<th>${colLetter(i)}</th>`).join('')}</tr>
+      <tr class="names"><th class="rn">1</th>${header.map((h, i) => `<th>${esc(h)}${roles[i] ? `<span class="colrole">${roles[i]}</span>` : ''}</th>`).join('')}</tr>
+    </thead>
+    <tbody>${rows.slice(0, MAX).map((r, ri) => `<tr><td class="rn"><span class="rnum">${ri + 2}</span><button class="del" data-del="${ri}" title="Delete row ${ri + 2}">✕</button></td>${header.map((_, ci) => `<td contenteditable="plaintext-only" spellcheck="false" data-r="${ri}" data-c="${ci}" class="${state.editedCells.has(ri + ':' + ci) ? 'edited' : ''}" title="${esc(r[ci])}">${esc(r[ci])}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table></div>${rows.length > MAX ? `<div class="hint">Showing the first ${MAX} of ${rows.length} rows.</div>` : ''}`;
+  const sh = document.querySelector('.sheet');
+  if (prevScroll) { sh.scrollTop = prevScroll[0]; sh.scrollLeft = prevScroll[1]; }
+  $('undoDel').onclick = () => {
+    const [ri, row] = state.undo.pop();
+    state.rows.splice(ri, 0, row); state.edits--; afterChange();
+  };
+  $('addRow').onclick = () => {
+    state.rows.push(state.header.map(() => '')); state.edits++; afterChange();
+    const sh2 = document.querySelector('.sheet'); sh2.scrollTop = sh2.scrollHeight;
+    const cell = document.querySelector(`td[data-r="${state.rows.length - 1}"][data-c="0"]`); if (cell) cell.focus();
+  };
+}
+
+function afterChange() {
+  state.attendeeCount = state.rows.filter((r) => r.some((x) => String(x).trim())).length;
+  state.editedCells = new Set([...state.editedCells].filter((k) => +k.split(':')[0] < state.rows.length));
+  renderPreview(); validate1();
+}
+
+// Cell edits and row deletes (event delegation on the preview)
+$('preview').addEventListener('click', (e) => {
+  const b = e.target.closest('.del');
+  if (!b) return;
+  const ri = +b.dataset.del;
+  state.undo.push([ri, state.rows[ri]]);
+  state.rows.splice(ri, 1);
+  // shift edited-cell markers below the deleted row
+  state.editedCells = new Set([...state.editedCells].filter((k) => +k.split(':')[0] !== ri).map((k) => { const [r, c] = k.split(':').map(Number); return `${r > ri ? r - 1 : r}:${c}`; }));
+  state.edits++; afterChange();
+});
+$('preview').addEventListener('keydown', (e) => {
+  if (e.target.matches('td[contenteditable]') && e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
+  if (e.target.matches('td[contenteditable]') && e.key === 'Escape') { e.target.textContent = state.rows[+e.target.dataset.r][+e.target.dataset.c] ?? ''; e.target.blur(); }
+});
+$('preview').addEventListener('focusout', (e) => {
+  const td = e.target;
+  if (!td.matches || !td.matches('td[contenteditable]')) return;
+  const r = +td.dataset.r, c = +td.dataset.c;
+  const v = td.textContent.replace(/\s+/g, ' ').trim();
+  if ((state.rows[r][c] ?? '') === v) return;
+  while (state.rows[r].length <= c) state.rows[r].push('');
+  state.rows[r][c] = v; state.edits++; state.editedCells.add(r + ':' + c);
+  td.classList.add('edited'); td.title = v;
+  state.attendeeCount = state.rows.filter((x) => x.some((y) => String(y).trim())).length;
+  $('pvMeta').textContent = `${state.rows.length} rows × ${state.header.length} columns · ${state.edits} edit${state.edits > 1 ? 's' : ''}`;
+  validate1();
+});
+
+function toCsvText(header, rows) {
+  const q = (v) => { const t = String(v ?? ''); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  return [header, ...rows.filter((r) => r.some((x) => String(x).trim()))].map((r) => r.map(q).join(',')).join('\n');
+}
+
+function validate1() {
+  const vals = Object.values(state.roles);
+  const hasName = vals.includes('Name') || vals.includes('First name');
+  let why = '';
+  if (!state.csvText) why = 'Upload an attendee list to continue.';
+  else if (!state.attendeeCount) why = 'The list has no attendee rows.';
+  else if (!hasName || !vals.includes('Company')) why = 'The file needs at least a name column and a company column.';
+  else if (!$('evName').value.trim()) why = 'Give the event a name to continue.';
+  $('why1').textContent = why || `${state.attendeeCount} attendees ready for ${$('evName').value.trim()}.`;
+  $('confirm1').disabled = !!why;
+}
+$('evName').oninput = validate1;
+
+$('file').onchange = (e) => { const f = e.target.files[0]; if (f) readFile(f); e.target.value = ''; };
+function readFile(f) { const r = new FileReader(); r.onload = () => loadCsv(r.result, f.name); r.readAsText(f); }
+const drop = $('drop');
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+$('loadSample').onclick = async () => loadCsv(await (await fetch('/sample.csv')).text(), 'saastr_speakers.csv');
+
+$('confirm1').onclick = () => {
+  const ev = $('evName').value.trim();
+  $('m1').textContent = `${ev} · ${state.attendeeCount} attendees`;
+  $('recap').innerHTML = `<b>${esc(ev)}</b>${$('evDate').value ? ` · ${esc($('evDate').value)}` : ''}<br>${state.attendeeCount} attendees from ${esc(state.fileName)}${state.edits ? ` (${state.edits} edit${state.edits > 1 ? 's' : ''})` : ''}`;
+  go(2);
+};
+
+/* ---------- Step 2: context layer (company, product, ICP) ---------- */
+function fmtNum(n) { if (n == null || n === Infinity) return '∞'; if (n >= 1e9) return n / 1e9 + 'B'; if (n >= 1e6) return n / 1e6 + 'M'; if (n >= 1e3) return n / 1e3 + 'k'; return n; }
+const ctx = {
+  company: { text: '', file: '', chips: [], summary: '', busy: false, done: '' },
+  product: { text: '', file: '', chips: [], summary: '', busy: false, done: '' },
+  icp: { text: '', file: '', criteria: null, summary: '', busy: false, done: '', source: '' },
+};
+let llmOn = false;
+const card = (sec) => document.querySelector(`.ctx[data-sec="${sec}"]`);
+
+// Saved context: lives on the server (context/saved.json) and is reused for every run
+async function persist(sec) {
+  const st = ctx[sec];
+  const payload = st.text.trim() ? { text: st.text, file: st.file, summary: st.summary, chips: st.chips || [], criteria: st.criteria || null, source: st.source || '' } : null;
+  const saved = await (await fetch('/api/context', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [sec]: payload }) })).json();
+  st.updatedAt = saved[sec]?.updatedAt || '';
+  st.editing = false;
+  renderCard(sec);
+}
+async function loadSavedContext() {
+  const saved = await (await fetch('/api/context')).json();
+  for (const sec of ['company', 'product', 'icp']) {
+    const v = saved[sec];
+    if (!v) { ctx[sec].editing = true; renderCard(sec); continue; }
+    Object.assign(ctx[sec], { text: v.text, file: v.file, summary: v.summary, chips: v.chips || [], criteria: v.criteria, source: v.source, done: v.text, updatedAt: v.updatedAt, editing: false, error: '' });
+    card(sec).querySelector('textarea').value = v.text;
+    renderCard(sec);
+  }
+  validate2();
+}
+
+function icpChips(c) {
+  if (!c) return [];
+  const out = [];
+  const push = (field, val, label, neg) => out.push({ field, val, label, neg });
+  c.industries.forEach((x) => push('industries', x, `Industry: ${x}`));
+  (c.industryKeywords || []).forEach((x) => push('industryKeywords', x, `Industry: ${x}`));
+  if (c.employees) push('employees', null, `Size: ${fmtNum(c.employees[0])}–${fmtNum(c.employees[1])} employees`);
+  if (c.revenue) push('revenue', null, `Revenue: $${fmtNum(c.revenue[0])}–$${fmtNum(c.revenue[1])}`);
+  c.geos.forEach((x) => push('geos', x, `Region: ${x}`));
+  c.seniority.forEach((x) => push('seniority', x, `Seniority: ${x}`));
+  c.functions.forEach((x) => push('functions', x, `Function: ${x}`));
+  (c.personas || []).forEach((x) => push('personas', x, `Persona: ${x}`));
+  c.excludeIndustries.forEach((x) => push('excludeIndustries', x, `Exclude: ${x}`, true));
+  return out;
+}
+function scoringCount(c) { return c ? icpChips(c).filter((x) => x.field !== 'personas').length : 0; }
+
+function renderCard(sec) {
+  const st = ctx[sec], el = card(sec);
+  el.classList.toggle('filled', !!st.text.trim());
+  const isSaved = !!st.updatedAt && !st.editing && !st.busy && st.done === st.text && !!st.text.trim();
+  el.classList.toggle('saved', isSaved);
+  let bar = el.querySelector('.saved-bar');
+  if (!bar) {
+    bar = document.createElement('div'); bar.className = 'saved-bar';
+    el.querySelector('.ctx-tools').before(bar);
+  }
+  if (isSaved) {
+    bar.innerHTML = `<span class="lbl">✓ Saved · ${esc(st.file || 'typed text')} · ${new Date(st.updatedAt).toLocaleDateString()}</span>
+      <span class="acts"><button data-a="edit">Edit</button><label class="btn">Replace<input type="file" accept=".md,.markdown,.txt,text/plain,text/markdown" hidden></label><button data-a="clear">Clear</button></span>`;
+    bar.querySelector('[data-a=edit]').onclick = () => { st.editing = true; renderCard(sec); const ta = el.querySelector('textarea'); ta.focus(); };
+    bar.querySelector('[data-a=clear]').onclick = async (e) => {
+      if (e.target.textContent !== 'Confirm') { e.target.textContent = 'Confirm'; return; }
+      Object.assign(st, { text: '', file: '', chips: [], criteria: null, summary: '', done: '', error: '', note: '' });
+      el.querySelector('textarea').value = '';
+      await persist(sec); st.editing = true; renderCard(sec); validate2();
+    };
+    bar.querySelector('input[type=file]').onchange = (e) => el.querySelector('.ctx-tools input[type=file]').onchange(e);
+  }
+  el.querySelector('.fname').textContent = st.file ? `✓ ${st.file}` : '';
+  const status = el.querySelector('.ctx-status');
+  if (st.busy) status.innerHTML = `<span class="mini-spin"></span>Reading with ${llmOn ? 'the LLM' : 'keyword rules'}…`;
+  else if (st.error) status.innerHTML = `<span class="err">${esc(st.error)}</span>`;
+  else if (st.summary) status.innerHTML = `<span class="sum">${esc(st.summary)}</span>`;
+  else status.textContent = st.note || '';
+  const chipsEl = el.querySelector('.chips');
+  if (sec === 'icp') {
+    const chips = icpChips(st.criteria);
+    chipsEl.innerHTML = chips.map((c, i) => `<span class="chip ${c.neg ? 'neg' : ''} ${c.field === 'personas' ? 'k2' : ''}">${esc(c.label)}<button class="x" data-i="${i}" title="Remove">✕</button></span>`).join('')
+      || (st.text.trim() && !st.busy && st.done ? '<span class="chip k">Nothing recognized. Mention industry, size, region and titles.</span>' : '');
+    chipsEl.querySelectorAll('.x').forEach((b) => b.onclick = () => {
+      const c = chips[+b.dataset.i], cr = st.criteria;
+      if (c.field === 'employees' || c.field === 'revenue') cr[c.field] = null;
+      else cr[c.field] = cr[c.field].filter((v) => v !== c.val);
+      cr.source = cr.source === 'llm' ? 'llm' : 'edited';
+      renderCard('icp'); validate2(); persist('icp');
+    });
+  } else {
+    chipsEl.innerHTML = st.chips.map((c, i) => `<span class="chip c-${sec}"><span style="opacity:.65">${esc(c.label)}:</span> ${esc(c.value)}<button class="x" data-i="${i}" title="Remove">✕</button></span>`).join('');
+    chipsEl.querySelectorAll('.x').forEach((b) => b.onclick = () => { st.chips.splice(+b.dataset.i, 1); renderCard(sec); persist(sec); });
+  }
+}
+
+async function analyze(sec) {
+  const st = ctx[sec];
+  if (!st.text.trim()) { Object.assign(st, { chips: [], criteria: null, summary: '', done: '', error: '' }); if (st.updatedAt) { await persist(sec); st.editing = true; st.updatedAt = ''; } renderCard(sec); validate2(); return; }
+  if (st.done === st.text) { if (st.editing && st.updatedAt) { st.editing = false; renderCard(sec); } return; }
+  const sent = st.text;
+  st.busy = true; st.error = ''; renderCard(sec); validate2();
+  try {
+    const r = await (await fetch('/api/context/extract', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ section: sec, text: sent }) })).json();
+    if (st.text !== sent) return; // text changed meanwhile; a newer call will follow
+    if (r.error && !r.criteria) throw new Error(r.error);
+    st.summary = r.summary || (r.criteria && r.criteria.summary) || '';
+    st.note = r.note || (r.source === 'keywords' ? 'Parsed with keyword rules (no LLM key).' : '');
+    if (sec === 'icp') { st.criteria = r.criteria; st.source = r.source; } else st.chips = r.chips || [];
+    st.done = sent;
+    st.busy = false;
+    await persist(sec);
+  } catch (e) { st.error = 'Could not read this: ' + e.message; }
+  st.busy = false; renderCard(sec); validate2();
+}
+
+document.querySelectorAll('.ctx').forEach((el) => {
+  const sec = el.dataset.sec, ta = el.querySelector('textarea'), file = el.querySelector('input[type=file]');
+  let timer;
+  ta.oninput = () => { ctx[sec].text = ta.value; ctx[sec].file = ''; renderCard(sec); clearTimeout(timer); timer = setTimeout(() => analyze(sec), 1500); validate2(); };
+  ta.onblur = () => { clearTimeout(timer); analyze(sec); };
+  file.onchange = (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { ta.value = r.result; ctx[sec].text = r.result; ctx[sec].file = f.name; analyze(sec); };
+    r.readAsText(f); e.target.value = '';
+  };
+  el.addEventListener('dragover', (e) => { e.preventDefault(); });
+  el.addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) { file.files = e.dataTransfer.files; file.onchange({ target: { files: [f], value: '' } }); } });
+});
+
+$('loadSampleCtx').onclick = async () => {
+  for (const sec of ['company', 'product', 'icp']) {
+    const text = await (await fetch(`/sample-context/${sec}.md`)).text();
+    card(sec).querySelector('textarea').value = text;
+    Object.assign(ctx[sec], { text, file: `${sec}.md` });
+  }
+  await Promise.all(['company', 'product', 'icp'].map(analyze));
+};
+
+function validate2() {
+  const n = scoringCount(ctx.icp.criteria);
+  const busy = ['company', 'product', 'icp'].some((s) => ctx[s].busy);
+  let why = '';
+  if (busy) why = 'Reading your context…';
+  else if (!ctx.icp.text.trim()) why = 'Add an ICP to continue. Company and product context are optional but improve the results.';
+  else if (!n) why = 'The ICP needs at least one criterion the app can score on.';
+  else {
+    const extras = ['company', 'product'].filter((s) => ctx[s].text.trim());
+    why = `${n} scoring criteria${extras.length && llmOn ? ` · ${extras.join(' and ')} context will shape the "why they'd care" lines` : ''}${notes.length ? ` · ${notes.length} meeting note${notes.length > 1 ? 's' : ''}` : ''}.`;
+  }
+  $('why2').textContent = why;
+  $('confirm2').disabled = busy || !n;
+}
+$('back2').onclick = () => go(1);
+$('confirm2').onclick = () => run();
+loadSavedContext();
+
+/* ---------- Meeting notes (many, saved globally) ---------- */
+let notes = [];
+const noteEditing = new Set();
+async function loadNotes() { notes = await (await fetch('/api/notes')).json(); renderNotes(); }
+function renderNotes() {
+  $('notesList').innerHTML = notes.length ? notes.map((n) => `
+    <div class="note" data-id="${n.id}">
+      <div class="nh"><span>${esc(n.file || 'typed note')}${n.date ? ` · met ${esc(n.date)}` : ''} · saved ${new Date(n.updatedAt).toLocaleDateString()}</span>
+        <span class="acts">${noteEditing.has(n.id) ? '<button data-a="save">Save</button><button data-a="cancel">Cancel</button>' : '<button data-a="edit">Edit</button>'}<button data-a="del" style="color:var(--low)">Delete</button></span></div>
+      ${noteEditing.has(n.id) ? `<textarea rows="6">${esc(n.text)}</textarea>` : ''}
+      <div class="ns">${esc(n.summary || (n.text.length > 160 ? n.text.slice(0, 160) + '…' : n.text))}</div>
+      <div class="chips">${(n.people || []).map((p) => `<span class="chip c-note"><span style="opacity:.65">Who:</span> ${esc(p.name)}${p.company ? ` · ${esc(p.company)}` : ''}</span>`).join('')}${(n.chips || []).filter((c) => c.label !== 'Who').map((c) => `<span class="chip ${c.label === 'Objection' ? 'neg' : 'c-note'}"><span style="opacity:.65">${esc(c.label)}:</span> ${esc(c.value)}</span>`).join('')}</div>
+      ${n.note ? `<div class="hint">${esc(n.note)}</div>` : ''}
+    </div>`).join('') : '<div class="empty" style="padding:30px 10px">No notes yet. Add one on the left; it stays saved for future runs.</div>';
+  $('notesList').querySelectorAll('.note').forEach((el) => {
+    const id = el.dataset.id;
+    el.querySelectorAll('[data-a]').forEach((b) => b.onclick = async () => {
+      const a = b.dataset.a;
+      if (a === 'edit') { noteEditing.add(id); renderNotes(); }
+      if (a === 'cancel') { noteEditing.delete(id); renderNotes(); }
+      if (a === 'del') {
+        if (b.textContent !== 'Confirm') { b.textContent = 'Confirm'; return; }
+        await fetch('/api/notes/' + id, { method: 'DELETE' }); notes = notes.filter((n) => n.id !== id); renderNotes(); validate2();
+      }
+      if (a === 'save') {
+        const text = el.querySelector('textarea').value;
+        b.disabled = true; b.innerHTML = '<span class="mini-spin"></span>Reading';
+        const r = await (await fetch('/api/notes/' + id, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) })).json();
+        if (r.error) { b.disabled = false; b.textContent = 'Save'; $('noteStatus').innerHTML = `<span class="err">${esc(r.error)}</span>`; return; }
+        notes = notes.map((n) => (n.id === id ? r : n)); noteEditing.delete(id); renderNotes();
+      }
+    });
+  });
+}
+async function addNote(payload) {
+  $('noteStatus').innerHTML = `<span class="mini-spin"></span>Reading ${esc(payload.file || 'note')}${llmOn ? ' with the LLM' : ''}…`;
+  const r = await (await fetch('/api/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })).json();
+  if (r.error) { $('noteStatus').innerHTML = `<span class="err">${esc(r.error)}</span>`; return false; }
+  notes = [r, ...notes]; renderNotes(); validate2();
+  $('noteStatus').innerHTML = `<span class="sum">✓ Saved${r.people?.length ? `: ${esc(r.people.map((p) => p.name).join(', '))}` : ''}</span>`;
+  return true;
+}
+$('addNote').onclick = async () => {
+  const text = $('noteText').value.trim(); if (!text) { $('noteStatus').textContent = 'Type or paste a note first.'; return; }
+  $('addNote').disabled = true;
+  if (await addNote({ text })) $('noteText').value = '';
+  $('addNote').disabled = false;
+};
+function readNoteFile(f) {
+  return new Promise((resolve) => {
+    const r = new FileReader();
+    if (/\.docx$/i.test(f.name)) { r.onload = () => resolve({ docx: String(r.result).split(',')[1], file: f.name }); r.readAsDataURL(f); }
+    else { r.onload = () => resolve({ text: r.result, file: f.name }); r.readAsText(f); }
+  });
+}
+$('noteFile').onchange = async (e) => { const files = [...e.target.files]; e.target.value = ''; for (const f of files) await addNote(await readNoteFile(f)); };
+$('notesPanel').addEventListener('dragover', (e) => e.preventDefault());
+$('notesPanel').addEventListener('drop', async (e) => { e.preventDefault(); for (const f of [...e.dataTransfer.files]) await addNote(await readNoteFile(f)); });
+loadNotes();
+
+/* ---------- Step 3: run + results ---------- */
+async function run() {
+  viewingSaved = null; showAll = false; lastResult = null; selectedTiers = null; metOnly = false;
+  const icp = ctx.icp.text.trim();
+  const parts = ['company', 'product', 'icp'].filter((x) => ctx[x].text.trim()).map((x) => ({ company: 'Company', product: 'Product', icp: 'ICP' }[x]));
+  if (notes.length) parts.push(`${notes.length} note${notes.length > 1 ? 's' : ''}`);
+  $('m2').textContent = `${parts.join(' + ')} · ${scoringCount(ctx.icp.criteria)} criteria`;
+  go(3);
+  $('p3body').innerHTML = `<div class="progress"><div class="spinner"></div><div><b>Enriching attendees with ZoomInfo, scoring them and writing outreach reasons</b></div><div class="hint">Usually 20 to 90 seconds; the LLM writes a reason for every attendee.</div><div id="log"></div></div>`;
+  const body = {
+    csv: state.edits ? toCsvText(state.header, state.rows) : state.csvText, icp,
+    criteria: ctx.icp.criteria,
+    context: { company: ctx.company.text, product: ctx.product.text, icp }, topN: +$('topN').value, mode: $('mode').value, enrichContacts: $('verify').checked, signals: $('pullSignals').checked,
+    eventName: $('evName').value.trim(), eventDate: $('evDate').value, fileName: state.fileName + (state.edits ? ' (edited)' : ''),
+  };
+  const { id } = await (await fetch('/api/jobs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+  lastJob = id;
+  const poll = async () => {
+    const j = await (await fetch('/api/jobs/' + id)).json();
+    const log = $('log'); if (log) { log.textContent = j.log.join('\n'); log.scrollTop = 1e9; }
+    if (j.status === 'running') return setTimeout(poll, 600);
+    if (j.status === 'error') { $('p3body').innerHTML = `<div class="empty err">${esc(j.error)}</div>`; return; }
+    lastResult = j.result; lastResult._log = j.log; render(); loadHistory();
+  };
+  poll();
+}
+
+const TIER_META = { strong: { label: 'Strong fit', range: '75–100' }, medium: { label: 'Medium fit', range: '50–74' }, poor: { label: 'Poor fit', range: '0–49' } };
+const tierOf = (x) => x.tier || (x.score >= 75 ? 'strong' : x.score >= 50 ? 'medium' : 'poor');
+let selectedTiers = null, metOnly = false;
+
+function render() {
+  const r = lastResult;
+  const counts = { strong: 0, medium: 0, poor: 0 };
+  r.ranked.forEach((x) => counts[tierOf(x)]++);
+  if (!selectedTiers) selectedTiers = new Set(counts.strong ? ['strong'] : ['strong', 'medium']);
+  const metCount = r.ranked.filter((x) => x.metBefore).length;
+  if (!metCount) metOnly = false;
+  const rows = r.ranked.filter((x) => selectedTiers.has(tierOf(x)) && (!metOnly || x.metBefore));
+  const mockCount = r.ranked.filter((x) => x.company_data?.mock).length;
+  const src = r.source === 'zoominfo' ? `ZoomInfo data${mockCount ? ` (${mockCount} on mock fallback)` : ''}` : 'Mock data (illustrative, not ZoomInfo)';
+  const base = viewingSaved ? `/api/history/${viewingSaved}/export.csv` : `/api/jobs/${lastJob}/export.csv`;
+  const tiersParam = [...selectedTiers].join(',') + (metOnly ? '&met=1' : '');
+  $('m3').textContent = `${counts.strong} strong · ${counts.medium} medium · ${counts.poor} poor`;
+  $('p3body').innerHTML = `
+    ${viewingSaved ? `<div class="saved-banner">Saved run from ${new Date(r.createdAt).toLocaleString()}</div>` : ''}
+    <div class="summary">
+      <span><b>${esc(r.eventName || '')}</b>${r.eventDate ? ` · ${esc(r.eventDate)}` : ''}</span>
+      <span>${r.total} attendees ranked</span>
+      <span>${esc(src)}</span>
+    </div>
+    <div class="icpline">ICP: “${esc((() => { const t = r.criteria.summary || String(r.criteria.raw || '').replace(/^#+.*$/gm, '').replace(/\s*\n\s*[-*]\s*/g, '; ').replace(/\s+/g, ' ').replace(/^[;\s]+/, '').trim(); return t.length > 220 ? t.slice(0, 220) + '…' : t; })())}”</div>
+    <div class="tierbar">
+      ${['strong', 'medium', 'poor'].map((t) => `<button class="tier t-${t} ${selectedTiers.has(t) ? 'on' : ''}" data-t="${t}" aria-pressed="${selectedTiers.has(t)}">
+        <span class="tick">${selectedTiers.has(t) ? '✓' : ''}</span>${TIER_META[t].label} <b>${counts[t]}</b><span class="rg">${TIER_META[t].range}</span></button>`).join('')}
+      ${metCount ? `<button class="tier t-met ${metOnly ? 'on' : ''}" id="metToggle" aria-pressed="${metOnly}"><span class="tick">${metOnly ? '✓' : ''}</span>Met before <b>${metCount}</b></button>` : ''}
+      <span class="tierhint">Click to combine tiers</span>
+      <button class="zi-btn exp" id="sendZi" ${rows.length ? '' : 'disabled'}>Send ${rows.length} to ZoomInfo</button>
+      <a class="btn primary ${rows.length ? '' : 'disabled'}" href="${rows.length ? `${base}?tiers=${tiersParam}` : '#'}">Export ${rows.length} selected (CSV)</a>
+    </div>
+    ${(r.audiences || []).map((a) => `<div class="zi-result ${a.failed && a.failed.length ? 'bad' : ''}">✓ Sent ${a.total} to ZoomInfo audience <b>${esc(a.name)}</b>${a.matched != null ? ` · ${a.matched} linked to ZoomInfo contacts${a.updated ? ` · ${a.updated} updated, ${a.added} new` : ''}${a.unmatched && a.unmatched.length ? ` · not found: ${esc(a.unmatched.join(', '))}` : ''}` : ''}${a.url ? ` · <a href="${esc(a.url)}" target="_blank" rel="noopener">Open in GTM Studio</a>` : ''}${a.failed && a.failed.length ? ` · Failed: ${esc(a.failed.join('; '))}` : ''}</div>`).join('')}
+    <div class="results"><table>
+      <thead><tr><th>#</th><th>Fit</th><th>Person</th><th>Company</th><th>ZoomInfo Signals</th><th>Why reach out</th></tr></thead>
+      <tbody>${rows.length ? rows.map(row).join('') : '<tr><td colspan="6" class="empty" style="padding:30px">No attendees in the selected tiers. Pick a tier above.</td></tr>'}</tbody>
+    </table></div>
+    ${r._log ? `<details class="logbox"><summary>Run log</summary><pre>${esc(r._log.join('\n'))}</pre></details>` : ''}`;
+  document.querySelectorAll('.tier').forEach((b) => b.onclick = () => {
+    const t = b.dataset.t;
+    if (selectedTiers.has(t)) selectedTiers.delete(t); else selectedTiers.add(t);
+    render();
+  });
+  if ($('sendZi')) $('sendZi').onclick = () => openZi(rows.length);
+  if ($('metToggle')) $('metToggle').onclick = () => {
+    metOnly = !metOnly;
+    // Make sure every tier that holds a met-before attendee is visible
+    if (metOnly) r.ranked.filter((x) => x.metBefore).forEach((x) => selectedTiers.add(tierOf(x)));
+    render();
+  };
+  document.querySelectorAll('tr.item').forEach((tr) => tr.onclick = (e) => {
+    if (e.target.closest('a')) return;
+    const d = tr.nextElementSibling; d.style.display = d.style.display === 'none' ? '' : 'none';
+  });
+}
+
+/* ---------- Send to ZoomInfo (GTM Studio audience) ---------- */
+function ziSelection() { return { tiers: [...selectedTiers], met: metOnly }; }
+function openZi(n) {
+  const r = lastResult, sel = ziSelection();
+  const label = sel.tiers.map((t) => t[0].toUpperCase() + t.slice(1)).join(' + ');
+  $('ziName').value = `${r.eventName} - ${label}${sel.met ? ' - Met before' : ''}`.slice(0, 100);
+  $('ziDest').innerHTML = '<option value="">New audience</option>' + (r.audiences || []).map((a) => `<option value="${esc(a.audienceId)}">Update existing: ${esc(a.name)}</option>`).join('');
+  $('ziDest').onchange = () => { $('ziNameField').style.display = $('ziDest').value ? 'none' : ''; $('ziGo').textContent = $('ziDest').value ? 'Update audience' : 'Create audience'; };
+  $('ziDest').onchange();
+  $('ziFacts').innerHTML = `<b>${n}</b> attendees (${esc(label)}${sel.met ? ', met before only' : ''}) from <b>${esc(r.eventName)}</b>.<br>
+    Each row is linked to its ZoomInfo person by Contact ID, so ZoomInfo fills its own columns (name, title, management level, email and phone). Our columns: fit score and tier, why reach out, ZoomInfo signals, meeting note, event.<br>
+    Credits: finding the Contact IDs uses ZoomInfo's free contact search. Revealing emails or phone numbers inside GTM Studio may use ZoomInfo credits.`;
+  $('ziStatus').textContent = ''; $('ziGo').disabled = true;
+  $('ziMatch').innerHTML = '<span class="mini-spin"></span>Finding these attendees in ZoomInfo (free search)…';
+  $('ziModal').classList.add('open');
+  const id = viewingSaved || lastJob;
+  fetch(`/api/history/${id}/audience`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...sel, dryRun: true }) })
+    .then((x) => x.json()).then((d) => {
+      if (d.error) throw new Error(d.error);
+      $('ziMatch').innerHTML = `<b>${d.matched} of ${d.count}</b> matched to a ZoomInfo contact; ZoomInfo will fill its columns for these.
+        ${d.unmatched.length ? `<div class="um">Not found in ZoomInfo (added with our columns only): ${esc(d.unmatched.join(', '))}</div>` : ''}`;
+      $('ziGo').disabled = false;
+    }).catch((e) => { $('ziMatch').innerHTML = `<span class="err">Could not check matches: ${esc(e.message)}</span>`; $('ziGo').disabled = false; });
+}
+$('ziCancel').onclick = () => $('ziModal').classList.remove('open');
+$('ziModal').onclick = (e) => { if (e.target.id === 'ziModal') $('ziModal').classList.remove('open'); };
+$('ziGo').onclick = async () => {
+  const id = viewingSaved || lastJob;
+  const dest = $('ziDest').value;
+  $('ziGo').disabled = true; $('ziStatus').innerHTML = `<span class="mini-spin"></span>${dest ? 'Updating' : 'Creating'} the audience and sending rows…`;
+  try {
+    const out = await (await fetch(`/api/history/${id}/audience`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...ziSelection(), name: $('ziName').value, audienceId: dest }) })).json();
+    if (out.error) throw new Error(out.error);
+    lastResult.audiences = [...(lastResult.audiences || []).filter((a) => a.audienceId !== out.audienceId), out];
+    $('ziModal').classList.remove('open'); render(); loadHistory();
+  } catch (e) { $('ziStatus').innerHTML = `<span class="err">${esc(e.message)}</span>`; $('ziGo').disabled = false; }
+};
+
+const ABBR = { ceo: 'chief executive officer', cro: 'chief revenue officer', cto: 'chief technology officer', cfo: 'chief financial officer', coo: 'chief operating officer', cmo: 'chief marketing officer', cpo: 'chief product officer', vp: 'vice president', svp: 'senior vice president' };
+function normTitle(t) { return String(t).toLowerCase().replace(/\b(ceo|cro|cto|cfo|coo|cmo|cpo|vp|svp)\b/g, (m) => ABBR[m]).replace(/co-?founder|founder|and|&|[^a-z]/g, ''); }
+function row(p) {
+  const c = p.company_data || {};
+  const firmo = [c.industry, c.employeesLabel, c.revenueLabel && c.revenueLabel + ' rev', c.country].filter(Boolean).join(' · ');
+  const bd = Object.entries(p.breakdown).map(([k, v]) => `<span>${k}: <b>${v == null ? 'unknown' : Math.round(v * 100) + '%'}</b></span>`).join('');
+  let why = p.reason.includes('; ') ? p.reason.slice(p.reason.indexOf('; ') + 2) : p.reason;
+  const LBL = { industry: 'industry', employees: 'size', revenue: 'revenue', geo: 'region', seniority: 'seniority', function: 'role' };
+  const keys = Object.keys(p.breakdown);
+  if (/^hits every/i.test(why)) why = `Matches all ${keys.length} criteria: ${keys.map((k) => LBL[k] || k).join(', ')}.`;
+  return `<tr class="item">
+    <td class="rank">${p.rank}</td>
+    <td class="score"><div class="scorebox"><span class="scorenum" style="color:${color(p.score)}">${p.score}</span><div class="sbar"><span style="width:${p.score}%;background:${color(p.score)}"></span></div></div></td>
+    <td class="person"><div class="n">${esc(p.name)}${p.verified ? '<span class="tag ver">in ZoomInfo</span>' : ''}${p.metBefore ? `<span class="tag met" title="${esc(p.meetingNote)}">${p.metBefore === 'person' ? 'Met before' : 'Met colleague'}</span>` : ''}</div><div class="t">${esc(p.title)}</div>${p.ziTitle && normTitle(p.ziTitle) !== normTitle(p.title) ? `<div class="t" style="font-style:italic">ZoomInfo: ${esc(p.ziTitle)}</div>` : ''}</td>
+    <td class="co"><div class="n">${esc(p.company)}${c.mock ? '<span class="tag mock">mock</span>' : ''}${c.lowConfidence ? '<span class="tag chk" title="Matched to ZoomInfo by name only; the company data may belong to a different company">check match</span>' : ''}</div><div class="f">${esc(firmo)}</div></td>
+    <td class="sigs">${(p.signals || []).length ? p.signals.map((g) => `<div class="sig"><span class="st ${esc(g.type)}">${esc(g.type)}</span>${g.link ? `<a href="${esc(g.link)}" target="_blank" rel="noopener">${esc(g.text)}</a>` : esc(g.text)}${g.date ? ` <span class="sd">· ${esc(g.date)}</span>` : ''}${g.mock ? ' <span class="tag mock">mock</span>' : ''}</div>`).join('') : '<span style="color:var(--muted)">—</span>'}</td>
+    <td class="reason">${p.pitch ? `<div>${esc(p.pitch)}</div><div class="rule">${esc(why.charAt(0).toUpperCase() + why.slice(1))}</div>` : esc(why.charAt(0).toUpperCase() + why.slice(1))}${p.metBefore && !p.pitch ? `<div class="metline">Meeting note: ${esc(p.meetingNote.slice(0, 220))}</div>` : ''}</td>
+  </tr>
+  <tr class="detail" style="display:none"><td></td><td colspan="5"><div class="bd">${bd}<span>seniority: <b>${esc(p.seniority)}</b></span><span>function: <b>${esc(p.functions.join(', ') || 'unclear')}</b></span>${c.domain ? `<span>domain: <b>${esc(c.domain)}</b></span>` : ''}${p.noteBoost ? `<span>meeting note boost: <b>+${p.noteBoost}</b></span>` : ''}${c.matchedVia ? `<span>ZoomInfo match: <b>${esc(c.matchedVia)}</b></span>` : ''}${p.managementLevel ? `<span>ZoomInfo level: <b>${esc(p.managementLevel)}</b></span>` : ''}${p.linkedin ? `<a href="${esc(p.linkedin)}" target="_blank" rel="noopener">LinkedIn</a>` : ''}</div></td></tr>`;
+}
+
+$('back3').onclick = () => go(2);
+$('newList').onclick = () => {
+  Object.assign(state, { csvText: '', fileName: '', rows: [], header: [], roles: {}, attendeeCount: 0, maxStep: 1, edits: 0, undo: [], editedCells: new Set() });
+  lastResult = null; viewingSaved = null;
+  $('evName').value = ''; $('evDate').value = ''; $('fileinfo').style.display = 'none'; $('mapping').innerHTML = ''; $('pvMeta').textContent = '';
+  $('preview').innerHTML = '<div class="empty"><div class="big">No file yet</div>Upload an attendee CSV to preview it here.</div>';
+  $('m1').textContent = 'Event and attendee list'; $('m2').textContent = 'Company, product, ICP'; $('m3').textContent = 'Results and export';
+  validate1(); go(1);
+};
+
+/* ---------- Run history ---------- */
+$('openHistory').onclick = async () => { await loadHistory(); $('drawer').classList.add('open'); };
+$('closeHistory').onclick = () => $('drawer').classList.remove('open');
+async function loadHistory() {
+  const runs = await (await fetch('/api/history')).json();
+  $('openHistory').textContent = `Run history (${runs.length})`;
+  $('runs').innerHTML = runs.length ? runs.map((r) => `
+    <div class="run">
+      <div class="ev">${esc(r.eventName)}${r.eventDate ? ` <span style="color:var(--muted);font-weight:400">· ${esc(r.eventDate)}</span>` : ''}</div>
+      <div class="when">Run ${new Date(r.createdAt).toLocaleString()} · ${r.total} attendees · ${r.strongFits} strong fits · ${r.source === 'zoominfo' ? 'ZoomInfo' : 'mock'}${r.fileName ? ` · ${esc(r.fileName)}` : ''}</div>
+      <div class="icp">“${esc(r.icp.length > 140 ? r.icp.slice(0, 140) + '…' : r.icp)}”</div>
+      <div class="top">Top 3: ${esc(r.top3.join(', '))}</div>
+      ${(r.audiences || []).map((a) => `<div class="top" style="color:var(--good)">→ ZoomInfo audience: ${a.url ? `<a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a>` : esc(a.name)} (${a.added} rows)</div>`).join('')}
+      <div class="acts"><button data-open="${r.id}">Open</button><a class="btn" href="/api/history/${r.id}/export.csv">Export CSV</a><button data-del="${r.id}" style="margin-left:auto;color:var(--low)">Delete</button></div>
+    </div>`).join('') : '<div class="empty" style="padding:40px 0">No runs yet. Every ranking you run is saved here.</div>';
+  $('runs').querySelectorAll('[data-open]').forEach((b) => b.onclick = async () => {
+    const r = await (await fetch('/api/history/' + b.dataset.open)).json();
+    viewingSaved = r.id; lastResult = r.result; lastResult._log = r.log; lastResult.audiences = r.audiences || []; showAll = false; selectedTiers = null; metOnly = false;
+
+    $('evName').value = r.eventName; $('evDate').value = r.eventDate || '';
+    $('m1').textContent = `${r.eventName} · ${r.result.total} attendees`;
+    state.maxStep = 3; render(); go(3); $('drawer').classList.remove('open');
+  });
+  $('runs').querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+    if (b.textContent !== 'Confirm delete') { b.textContent = 'Confirm delete'; return; }
+    await fetch('/api/history/' + b.dataset.del, { method: 'DELETE' }); loadHistory();
+  });
+}
+loadHistory();
+</script>
+</body>
+</html>
