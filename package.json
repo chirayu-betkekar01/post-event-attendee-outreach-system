@@ -1,5 +1,5 @@
 {
-  "name": "event-attendee-prioritizer",
+  "name": "post-event-attendee-outreach-system",
   "version": "1.0.0",
   "description": "Rank event attendees against a plain-English ICP using ZoomInfo GTM.AI MCP enrichment",
   "main": "server.js",

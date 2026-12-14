@@ -1,4 +1,4 @@
-# Event Attendee Prioritizer
+# Post Event Attendee Outreach System
 
 Contest entry for the ZoomInfo GTM.AI build contest. Ranks event attendees (CSV of name, title, company) against a plain-English ICP using the ZoomInfo MCP at https://mcp.zoominfo.com/mcp.
 

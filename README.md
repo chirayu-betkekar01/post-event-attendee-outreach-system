@@ -1,4 +1,4 @@
-# Event Attendee Prioritizer
+# Post Event Attendee Outreach System
 
 You get the attendee list two days before a conference, and it has 105 names on it. You can't meet them all. This app tells you who to meet, why now, and what to say, then sends that list into ZoomInfo.
 

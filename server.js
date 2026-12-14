@@ -1,4 +1,4 @@
-// Event Attendee Prioritizer: rank event attendees against a plain-English ICP
+// Post Event Attendee Outreach System: rank event attendees against a plain-English ICP
 // using ZoomInfo GTM.AI MCP enrichment. Zero npm dependencies; Node 18+.
 const http = require('http');
 const fs = require('fs');
@@ -477,7 +477,7 @@ const server = http.createServer(async (req, res) => {
 
 if (require.main === module) {
   server.listen(PORT, () => {
-    console.log(`Event Attendee Prioritizer running at http://localhost:${PORT}`);
+    console.log(`Post Event Attendee Outreach System running at http://localhost:${PORT}`);
     console.log(zi.hasCredentials() ? `ZoomInfo MCP: live (${zi.MCP_URL})` : 'ZoomInfo MCP: no credentials, mock mode');
   });
 }
