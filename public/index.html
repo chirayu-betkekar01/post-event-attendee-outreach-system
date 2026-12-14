@@ -292,7 +292,7 @@
         <div class="ctx-title">Give the app your selling context</div>
         <div class="hint" style="margin:2px 0 0">Saved once and reused for every run; change a card any time. Upload a .md or .txt file or type in each card. <span id="llmNote"></span></div>
       </div>
-      <button id="loadSampleCtx" class="linkbtn">Load sample context (Pipewise)</button>
+      <button id="loadSampleCtx" class="linkbtn">Load sample context + notes (Pipewise)</button>
     </div>
     <div class="ctx-grid">
       <div class="panel ctx" data-sec="company">
@@ -693,6 +693,9 @@ $('loadSampleCtx').onclick = async () => {
     Object.assign(ctx[sec], { text, file: `${sec}.md` });
   }
   await Promise.all(['company', 'product', 'icp'].map(analyze));
+  // Sample meeting notes (fictional) so the demo shows "Met before" rows; skip ones already saved
+  const samples = await (await fetch('/sample-context/notes')).json();
+  for (const n of samples) if (!notes.some((x) => x.file === n.file)) await addNote(n);
 };
 
 function validate2() {

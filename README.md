@@ -1,97 +1,95 @@
 # Event Attendee Prioritizer
 
-You get the attendee list two days before a conference and it has 105 names on it. You can't meet them all. This app ranks them for you.
+You get the attendee list two days before a conference, and it has 105 names on it. You can't meet them all. This app tells you who to meet, why now, and what to say, then sends that list into ZoomInfo.
 
-The app is a three-step flow:
+Built on the **ZoomInfo GTM.AI MCP** (`https://mcp.zoominfo.com/mcp`). A 3-minute demo script is in [DEMO.md](DEMO.md).
 
-1. **Attendees.** Name the event, upload the attendee CSV (name, title, company), and check it in a spreadsheet-style preview that shows which columns were detected. Then confirm.
-2. **Ideal customer.** Describe your ideal customer in plain English, check the criteria chips, and confirm.
-3. **Ranked list.** The app enriches every company (and optionally verifies the top contacts) through the **ZoomInfo GTM.AI MCP**, scores each person against your ICP, and returns a ranked top 10/20 with a one-line reason for each.
-4. Export the list to CSV and hand it to your team.
-5. Every run is saved to **Run history** under its event name, so you can reopen or re-export it later.
+## The flow
 
-## Events and run history
+1. **Attendees.** Name the event, upload the attendee CSV (name, title, company; an optional domain/website column improves matching) and check it in a spreadsheet-style preview. You can edit cells, delete rows or add rows before confirming.
+2. **Context.** Three saved documents tell the app what you sell, plus your meeting notes:
+   - **Our company**, **Product / service** and **Ideal customer profile**: upload a .md/.txt file or type. An LLM reads each one and shows what it understood as chips (features, buyers, ICP criteria). They're saved and reused for every run until you change them.
+   - **Meeting notes**: type, paste, or upload .txt/.md/.docx. Each note becomes chips (who, company, when, pain, interest, objection, next step). Notes are saved and apply to every run.
+3. **Ranked list.** Every attendee gets a 0-100 fit score, a tier, ZoomInfo signals and a written "why reach out". Filter by **Strong / Medium / Poor** (multi-select) and **Met before**, then **Export CSV** or **Send to ZoomInfo**.
 
-- Step 1 asks for the **event name** (prefilled from the file name) and an optional date, and you can't confirm without one.
-- Every completed run is written to `history/<run-id>.json`. Each file holds the event name and date, the source file name, the ICP text and parsed criteria, the settings, the run log and the full ranked list.
-- **Run history** (top right) lists past runs, newest first, with the event name, run time, attendee count, strong-fit count, ICP and top 3 names. **Open** loads the saved ranking without spending credits. **Export CSV** downloads it again (the file is named after the event). **Delete** asks you to click a second time to confirm.
-- API: `GET /api/history`, `GET /api/history/:id`, `GET /api/history/:id/export.csv`, `DELETE /api/history/:id`.
+Every run is saved to **Run history** (top right) under its event name. Reopening a run costs no credits.
 
-## Run it
+## What makes the ranking
 
-Requires Node 18 or newer. There are no npm dependencies. If you're behind a corporate HTTP proxy, start with `NODE_USE_ENV_PROXY=1 node server.js` (Node 22.21+).
+| Piece | Source | What it does |
+|---|---|---|
+| Fit score (0-100) | ICP chips + ZoomInfo firmographics | Weighted checklist: role/function 30, industry 20, size 15, seniority 15, region 10, revenue 10. Exclusions cap the score at 10. Only criteria your ICP mentions count; unknown data counts 40%. |
+| Tier | Score | Strong 75+, Medium 50-74, Poor under 50. |
+| Met before | Meeting notes | Matched by person name, then company. Person match +8 ("Met before"), colleague at the same company +4 ("Met colleague"). The boost never lifts a poor fit out of poor. |
+| ZoomInfo Signals | `enrich_company_signals` | Up to 3 recent intent topics, news items and scoops per company (funding, exec moves, sales hiring...). Strong fits and met-before attendees only. Items older than 12 months and duplicates are dropped. |
+| Why reach out | LLM (OpenRouter) | Written from your company/product/ICP docs, the attendee's ZoomInfo data, meeting notes (first) and signals ("why now"). Tone follows the tier: strong = angle to lead with; medium = what fits, the gaps, a light-touch ask; poor = one line on why to skip. It flags company data that looks like a wrong match. |
+
+## ZoomInfo MCP tools used
+
+| Tool | Why | Credits |
+|---|---|---|
+| `enrich_companies` | Firmographics for every attendee company (industry, size, revenue, HQ), 10 per call | ~1 per new company; free to re-pull within 12 months |
+| `search_companies` | Resolves names the enrich call can't match (by domain, website, then exact name; name-only matches get a "check match" tag) | Free |
+| `enrich_contacts` | Optional "verify top contacts": ZoomInfo title, management level, LinkedIn | ~1 per contact |
+| `enrich_company_signals` | Intent, news and scoops for the "why now" | Charged per company not under management |
+| `search_contacts` | Finds each attendee's ZoomInfo Contact ID before sending to ZoomInfo | Free |
+| `upsert_audience`, `manage_audience_columns`, `manage_audience_rows`, `get_audience` | **Send to ZoomInfo**: creates or updates a GTM Studio contact audience | No data credits listed (revealing email/phone in GTM Studio may use credits) |
+
+The server speaks MCP Streamable HTTP directly (`initialize` → `tools/list` → `tools/call`), builds arguments from each tool's JSON schema, and retries with backoff on HTTP 429.
+
+**Caching, so credits aren't spent twice:** companies in `cache/companies.json` (including "not found"), signals per company in `cache/signals.json` for 7 days, contact IDs in `cache/contact_ids.json`. The run log shows how many companies were sent versus read from cache.
+
+## Send to ZoomInfo
+
+The button sends the rows you have selected (tiers + Met before filter) to a GTM Studio **contact audience**: new, or an existing one you sent to before (existing rows are updated, not duplicated). Before you confirm, the dialog runs a free `search_contacts` lookup and shows how many attendees matched a ZoomInfo person. Each matched row carries the ZoomInfo Contact ID in the audience's match column, so ZoomInfo fills its own columns (name, title, email, phone, management level). Our columns travel with it: fit score, tier, why reach out, ZoomInfo signals, met before, meeting note, event.
+
+## Setup
+
+Node 18+. No npm dependencies.
 
 ```bash
-cp .env.example .env      # add your ZoomInfo credentials (optional)
-node server.js            # http://localhost:3000
+cp .env.example .env
+# fill in:
+#   ZI_CLIENT_ID=...          ZoomInfo MCP app (OAuth client credentials)
+#   ZI_CLIENT_SECRET=...
+#   OPENROUTER_API_KEY=...    optional; turns on context chips, note reading and written reasons
+node server.js               # http://localhost:3000
 ```
 
-Without credentials the app runs in **mock mode**, with illustrative firmographics clearly flagged as "mock" in the UI and the export.
+- ZoomInfo credentials: in the ZoomInfo app, **API/MCP** → create an MCP app (or developer.zoominfo.com → Create App → MCP App). The server gets and refreshes tokens itself. `http://localhost:3000/api/tools` lists the MCP tools as a sanity check.
+- Without ZoomInfo credentials the app runs in **mock mode**: illustrative firmographics and signals, flagged "mock" everywhere. In live mode, the "Data source" setting chooses **ZoomInfo only** or **ZoomInfo, mock fallback**. Use ZoomInfo only for demos.
+- Without an OpenRouter key, the ICP is read with keyword rules and the reasons are rule-based one-liners.
+- Behind a corporate proxy: `NODE_USE_ENV_PROXY=1 node server.js` (Node 22.21+).
 
-## ZoomInfo setup
+**Try it fast:** step 1 → "Use the sample list (105 SaaStr speakers)"; step 2 → "Load sample context + notes (Pipewise)". The sample notes are fictional and exist so the demo shows "Met before" rows.
 
-1. Create an app: use **API/MCP** in the ZoomInfo app (accounts from gtm.ai signup), or developer.zoominfo.com → *Create App* → **MCP App** (existing customers).
-2. Put the Client ID and Secret in `.env`:
-   ```
-   ZI_CLIENT_ID=...
-   ZI_CLIENT_SECRET=...
-   ```
-   The server gets a token with the OAuth Client Credentials flow (`POST https://api.zoominfo.com/gtm/oauth/v1/token`) and refreshes it automatically.
-   For a quick test you can instead set `ZI_ACCESS_TOKEN=` to a bearer token from the app page's "Generate Bearer Token".
-3. Restart. The header badge turns green ("ZoomInfo MCP connected").
-4. Optional sanity check: `http://localhost:3000/api/tools` lists the MCP tools and their input schemas.
+## Data on disk (not committed)
 
-### How it uses the MCP
-
-- Talks MCP Streamable HTTP directly to `https://mcp.zoominfo.com/mcp` (`initialize` → `tools/list` → `tools/call`).
-- Discovers `enrich_companies`, `enrich_contacts` and `search_companies` from `tools/list` and builds arguments from their JSON schemas, 10 records per call (the tool maximum), and asks only for the fields it scores on (`requiredFields`).
-- **Two-pass company matching.** Pass 1 enriches by name. Names that come back `NO_MATCH` (for example "Anthropic" or "Glean") are resolved to a ZoomInfo `companyId` with the free `search_companies` tool, then enriched by id. On the SaaStr list this raises the match rate from 40/84 to 73/84 companies, and a full run takes about 15 seconds.
-- Retries with backoff on HTTP 429 (ZoomInfo allows 25 requests per second).
-- Results are cached in `cache/`. ZoomInfo doesn't charge to re-pull a record within 12 months, and the cache also keeps reruns instant during a demo.
-- **Credits:** about 1 credit per matched company (73 for the SaaStr list). Search is free. "Verify top contacts" adds about 1 credit per top-N contact and returns the ZoomInfo title, management level and LinkedIn URL. Scoring always uses the title from the event list, since it's newer; when ZoomInfo lists a different title, it appears in italics under the person's name.
-- If the MCP is slow or down, "ZoomInfo, mock fallback" mode completes the run with mock profiles for the missing companies, and those rows are labeled.
-
-## How scoring works
-
-The ICP text is parsed into criteria, which appear as chips under the text box, so you can see what the app understood:
-
-| Criterion | Weight | Example phrases |
-|---|---|---|
-| Function (the buyer persona) | 30 | "Sales and RevOps leaders", "CFOs", "HR" |
-| Industry | 20 | "B2B SaaS and AI companies", "fintech" |
-| Company size | 15 | "50-2000 employees", "mid-market", "over 500 employees" |
-| Seniority | 15 | "CROs, VPs, Heads of …", "decision makers" |
-| Region | 10 | "North America or Europe" |
-| Revenue | 10 | "$10M-$100M revenue" |
-| Exclusions | cap at 10 | "Exclude investors and media" |
-
-- Only the criteria you mention count. The score is the weighted share of them that a person meets (0–100).
-- Partial credit applies for a company within 2x of the size range and for an adjacent seniority level (Director vs VP).
-- A founder or CEO at a company of 300 or fewer people gets most of the function credit, because at that size they usually make the purchase themselves.
-- Unknown data (ZoomInfo had no value) counts as 40%, not zero.
-- "We sell X to Y" is understood: X is your product and is not treated as the target industry.
-
-## Demo script (about 3 minutes)
-
-1. **The problem (20s).** "SaaStr's speaker list has 105 people. My AE has time for maybe 15 meetings. Who should they be?"
-2. **Load (10s).** Click **Load SaaStr speakers (105)** and name the event "SaaStr Annual 2026" in the popup.
-3. **ICP in plain English (30s).** Click the **Sales tech** example, or type your own. Point at the chips: "It read industry, size, region, seniority, function and an exclusion straight from that sentence."
-4. **Rank (30s).** Leave "ZoomInfo, mock fallback" on and press **Rank attendees**. The log shows the MCP calls: `enrich_companies` in batches of 10, then `search_companies` for the names ZoomInfo couldn't match directly. 73 of 84 companies come back with real ZoomInfo data, and the rest are tagged "mock". After the first run, results come from the cache instantly.
-5. **Read the list (45s).** "The CROs at mid-size SaaS companies rise to the top. Founders of small AI startups come next because they own the purchase. Google and Salesforce drop because they're far outside the size range. Every row says why in one line." Click a row to show the per-criterion breakdown.
-6. **Change the ICP live (30s).** Click **Data infra**. The ranking reshuffles: CTOs and data leaders at larger companies move up, and investors and SaaStr itself drop.
-7. **Hand-off (15s).** Tick **Verify top contacts** and rerun. The top people get an "in ZoomInfo" tag, a LinkedIn link and ZoomInfo's version of their title. Example: the event list says "Head of GTM, Startups" at Vercel, and ZoomInfo says "Vice President, Sales, Startups". Then click **Export top 20 CSV**. That file is the meeting list.
-8. **History (15s).** Open **Run history**. Both runs are there under the event name with their ICPs. Reopen one: it loads instantly and costs no credits.
+| Path | Holds |
+|---|---|
+| `.env` | credentials |
+| `context/saved.json`, `context/notes.json` | your saved context docs and meeting notes |
+| `history/*.json` | one file per run: event, settings, log, ranked list, audiences sent |
+| `cache/*.json` | ZoomInfo results (companies, signals, contact IDs) |
 
 ## Files
 
 ```
-server.js          HTTP server, job runner, CSV export
-lib/zoominfo.js    OAuth client-credentials, minimal MCP client, enrichment adapters
-lib/icp.js         plain-English ICP parser, title classifier
-lib/score.js       weighted scoring and one-line reasons
-lib/mock.js        offline mock firmographics (illustrative, not ZoomInfo data)
+server.js          HTTP server, job runner, CSV export, API
+lib/zoominfo.js    OAuth client credentials, minimal MCP client, company/contact enrichment and matching
+lib/icp.js         ICP keyword parser, title classifier
+lib/score.js       weighted scoring and rule-based reasons
+lib/llm.js         OpenRouter: context chips, ICP criteria, meeting-note extraction, "why reach out"
+lib/notes.js       meeting-note matching and score boost
+lib/signals.js     ZoomInfo signals: fetch, cache, rank, dedupe
+lib/audience.js    Send to ZoomInfo (GTM Studio audiences, Contact ID matching)
+lib/docx.js        dependency-free .docx text reader
 lib/csv.js         CSV parse/export
-public/index.html  single-page UI (event popup, results, run history drawer)
-history/           saved runs, one JSON file each (created on first run)
-data/              sample attendee list (public SaaStr speakers)
+lib/mock.js        offline mock firmographics
+public/index.html  single-page UI (3 steps, results, history drawer)
+data/              sample SaaStr speaker list and sample context/notes
 ```
+
+## API
+
+`GET /api/status` · `GET /api/tools` · `GET|PUT /api/context` · `POST /api/context/extract` · `GET|POST /api/notes`, `PUT|DELETE /api/notes/:id` · `POST /api/jobs`, `GET /api/jobs/:id`, `GET /api/jobs/:id/export.csv?tiers=strong,medium&met=1` · `GET /api/history`, `GET|DELETE /api/history/:id`, `GET /api/history/:id/export.csv` · `POST /api/history/:id/audience` (`dryRun: true` = free match preview, no write)

@@ -304,6 +304,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/sample.csv') {
       return send(res, 200, fs.readFileSync(path.join(__dirname, 'data', 'saastr_speakers.csv')), 'text/csv; charset=utf-8');
     }
+    if (req.method === 'GET' && url.pathname === '/sample-context/notes') {
+      const dir = path.join(__dirname, 'data', 'sample-context', 'notes');
+      const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')) : [];
+      return send(res, 200, files.map((f) => ({ file: f, text: fs.readFileSync(path.join(dir, f), 'utf8') })));
+    }
     const sc = url.pathname.match(/^\/sample-context\/(company|product|icp)\.md$/);
     if (req.method === 'GET' && sc) {
       return send(res, 200, fs.readFileSync(path.join(__dirname, 'data', 'sample-context', `${sc[1]}.md`)), 'text/markdown; charset=utf-8');
