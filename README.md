@@ -18,7 +18,7 @@ Every run is saved to **Run history** (top right) under its event name. Reopenin
 
 | Piece | Source | What it does |
 |---|---|---|
-| Fit score (0-100) | ICP chips + ZoomInfo firmographics | Weighted checklist: role/function 30, industry 20, size 15, seniority 15, region 10, revenue 10. Exclusions cap the score at 10. Only criteria your ICP mentions count; unknown data counts 40%. |
+| Fit score (0-100) | ICP chips + ZoomInfo firmographics | Weighted checklist: role/function 30, industry 20, size 15, seniority 15, region 10, revenue 10. Exclusions cap the score at 10, and a company more than 10x outside the ICP size range is capped at 49 (Poor). Only criteria your ICP mentions count; unknown data counts 40%. |
 | Tier | Score | Strong 75+, Medium 50-74, Poor under 50. |
 | Met before | Meeting notes | Matched by person name, then company. Person match +8 ("Met before"), colleague at the same company +4 ("Met colleague"). The boost never lifts a poor fit out of poor. |
 | ZoomInfo Signals | `enrich_company_signals` | Up to 3 recent intent topics, news items and scoops per company (funding, exec moves, sales hiring...). Strong fits and met-before attendees only. Items older than 12 months and duplicates are dropped. |
