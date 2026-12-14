@@ -1,0 +1,71 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>How the Event Attendee Prioritizer scores attendees</title>
+<style>
+@page{size:letter;margin:0.35in 0.5in}
+body{font-family:"Segoe UI",Arial,sans-serif;font-size:9pt;color:#1a1a1a;line-height:1.35;margin:0}
+h1{font-size:17pt;margin:0 0 2px}
+.sub{color:#666;font-size:9pt;margin-bottom:8px}
+h2{font-size:10.5pt;margin:7px 0 3px;color:#0b3d91;border-bottom:1px solid #d6dce8;padding-bottom:2px}
+p{margin:3px 0}
+ul{margin:3px 0;padding-left:18px}li{margin:1px 0}
+table{border-collapse:collapse;width:100%;margin:4px 0;font-size:8.5pt}
+th,td{border:1px solid #d6dce8;padding:3px 6px;text-align:left;vertical-align:top}
+th{background:#eef2f9}
+.formula{background:#f4f6fb;border-left:3px solid #0b3d91;padding:4px 8px;margin:5px 0;font-weight:600}
+.cols{display:flex;gap:16px}.cols>div{flex:1}
+</style></head><body>
+<h1>How the Event Attendee Prioritizer scores attendees</h1>
+<div class="sub">Every attendee gets 0&ndash;100 for how well they match your ideal customer profile (ICP). It is a weighted checklist, not a black box: every point traces to a ZoomInfo field and a line in your ICP.</div>
+
+<h2>1. Inputs</h2>
+<ul>
+<li><b>Your ICP in plain English</b>, turned into criteria: target industries and keywords, excluded industries, employee range, revenue range (if given), regions, seniority levels, job functions.</li>
+<li><b>The attendee list</b>: name, title and company from your CSV.</li>
+<li><b>ZoomInfo company data</b>: industry, employee count, revenue and HQ country (<code>enrich_companies</code>).</li>
+</ul>
+
+<h2>2. Six criteria, weighted</h2>
+<table>
+<tr><th>Criterion</th><th>Weight</th><th>Full credit</th><th>Partial credit</th></tr>
+<tr><td>Job function</td><td>30</td><td>Title is in a target function (e.g. Sales, RevOps)</td><td>Founder/CEO: 75% at companies of 300 or fewer, 35% above</td></tr>
+<tr><td>Industry</td><td>20</td><td>ZoomInfo industry matches a target industry or keyword</td><td>60% if it only shows up in the company description</td></tr>
+<tr><td>Employees</td><td>15</td><td>Inside your range</td><td>50% if within 2x of either edge</td></tr>
+<tr><td>Seniority</td><td>15</td><td>A target level (e.g. C-level, VP, Director)</td><td>50% if one level away</td></tr>
+<tr><td>Revenue</td><td>10</td><td>Inside your range</td><td>50% if within 2x of either edge</td></tr>
+<tr><td>HQ region</td><td>10</td><td>HQ country is in a target region</td><td>None</td></tr>
+</table>
+<p>Only criteria your ICP mentions count; with no revenue range, the other five make up 100%. If ZoomInfo has no data for a criterion, it counts as 40%: a mild penalty, not a disqualifier.</p>
+<div class="formula">Score = weighted average of the criteria &times; 100</div>
+
+<div class="cols"><div>
+<h2>3. Hard caps</h2>
+<ul>
+<li><b>Excluded industry &rarr; 10 at most</b> (e.g. investors, event organizers). An exclusion needs a clear match: ZoomInfo's broad "Media &amp; Internet" bucket is ignored, and a software company can only be excluded by its main industry.</li>
+<li><b>Size far off &rarr; 49 at most.</b> A company more than 10x outside your employee range can never be a strong fit.</li>
+</ul>
+<h2>4. Meeting notes boost</h2>
+<p><b>+8</b> if your notes mention the attendee ("Met before"), <b>+4</b> if they mention a colleague ("Met colleague"). The boost never lifts a poor fit (under 50) out of Poor.</p>
+</div><div>
+<h2>5. Tiers</h2>
+<table>
+<tr><th>Tier</th><th>Score</th><th>Meaning</th></tr>
+<tr><td>Strong</td><td>75&ndash;100</td><td>Book a meeting. ZoomInfo Signals (intent, news, scoops) are pulled.</td></tr>
+<tr><td>Medium</td><td>50&ndash;74</td><td>Worth a conversation if nearby.</td></tr>
+<tr><td>Poor</td><td>0&ndash;49</td><td>Skip unless something specific says otherwise.</td></tr>
+</table>
+</div></div>
+
+<h2>6. Worked examples (SaaStr list; ICP: B2B SaaS/AI, 50&ndash;2,000 employees, North America or Europe, sales leaders)</h2>
+<table>
+<tr><th>Attendee</th><th>What ZoomInfo says</th><th>Result</th></tr>
+<tr><td>Philip Lacor, CRO, Personio</td><td>HR software, 1,700 employees, Germany</td><td>Every criterion hits &rarr; <b>100, Strong</b></td></tr>
+<tr><td>Anique Drumright, Chief Product Officer, Harvey</td><td>Legal software, 1,725 employees, US</td><td>All hit except function (product, not sales): 60 of 90 points &rarr; <b>67, Medium</b></td></tr>
+<tr><td>Scott Barneson, Managing Director, Google</td><td>182,000 employees</td><td>Average is 83, but size is 90x the range &rarr; <b>capped at 49, Poor</b></td></tr>
+<tr><td>Investor at Scale Venture Partners</td><td>Venture capital</td><td>Excluded industry &rarr; <b>10, Poor</b></td></tr>
+</table>
+
+<h2>7. What the score is not</h2>
+<ul>
+<li><b>Not an AI judgment.</b> The score is rule-based and repeatable: the same list and ICP always give the same ranking. The AI only writes the "Why reach out" line, from the score's reasons, ZoomInfo Signals and your meeting notes.</li>
+<li><b>Only as good as the company match.</b> If ZoomInfo matched the wrong company, the score is wrong too. Name-only matches are tagged "check match".</li>
+</ul>
+</body></html>
