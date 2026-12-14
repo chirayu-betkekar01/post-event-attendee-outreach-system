@@ -253,8 +253,8 @@ async function runJob(job, { csv, icp, mode, topN, enrichContacts, eventName, ev
 
 function exportCsv(result, topN, tiers, met) {
   let rows = result.ranked;
-  if (met) rows = rows.filter((r) => r.metBefore);
-  if (tiers && tiers.length) rows = rows.filter((r) => tiers.includes(r.tier || tierOf(r.score)));
+  // Tiers and Met before combine as a union.
+  if ((tiers && tiers.length) || met) rows = rows.filter((r) => (tiers && tiers.includes(r.tier || tierOf(r.score))) || (met && r.metBefore));
   else rows = rows.slice(0, topN);
   return toCsv(rows, [
     { label: 'event', get: () => result.eventName },

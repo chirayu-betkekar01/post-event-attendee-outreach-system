@@ -807,7 +807,8 @@ function render() {
   if (!selectedTiers) selectedTiers = new Set(counts.strong ? ['strong'] : ['strong', 'medium']);
   const metCount = r.ranked.filter((x) => x.metBefore).length;
   if (!metCount) metOnly = false;
-  const rows = r.ranked.filter((x) => selectedTiers.has(tierOf(x)) && (!metOnly || x.metBefore));
+  // Tiers and Met before combine as a union: anyone in a selected tier, plus anyone met before.
+  const rows = r.ranked.filter((x) => selectedTiers.has(tierOf(x)) || (metOnly && x.metBefore));
   const mockCount = r.ranked.filter((x) => x.company_data?.mock).length;
   const src = r.source === 'zoominfo' ? `ZoomInfo data${mockCount ? ` (${mockCount} on mock fallback)` : ''}` : 'Mock data (illustrative, not ZoomInfo)';
   const base = viewingSaved ? `/api/history/${viewingSaved}/export.csv` : `/api/jobs/${lastJob}/export.csv`;
@@ -832,7 +833,7 @@ function render() {
     ${(r.audiences || []).map((a) => `<div class="zi-result ${a.failed && a.failed.length ? 'bad' : ''}">✓ Sent ${a.total} to ZoomInfo audience <b>${esc(a.name)}</b>${a.matched != null ? ` · ${a.matched} linked to ZoomInfo contacts${a.updated ? ` · ${a.updated} updated, ${a.added} new` : ''}${a.unmatched && a.unmatched.length ? ` · not found: ${esc(a.unmatched.join(', '))}` : ''}` : ''}${a.url ? ` · <a href="${esc(a.url)}" target="_blank" rel="noopener">Open in GTM Studio</a>` : ''}${a.failed && a.failed.length ? ` · Failed: ${esc(a.failed.join('; '))}` : ''}</div>`).join('')}
     <div class="results"><table>
       <thead><tr><th>#</th><th>Fit</th><th>Person</th><th>Company</th><th>ZoomInfo Signals</th><th>Why reach out</th></tr></thead>
-      <tbody>${rows.length ? rows.map(row).join('') : '<tr><td colspan="6" class="empty" style="padding:30px">No attendees in the selected tiers. Pick a tier above.</td></tr>'}</tbody>
+      <tbody>${rows.length ? rows.map(row).join('') : '<tr><td colspan="6" class="empty" style="padding:30px">No attendees selected. Pick a tier or Met before above.</td></tr>'}</tbody>
     </table></div>
     ${r._log ? `<details class="logbox"><summary>Run log</summary><pre>${esc(r._log.join('\n'))}</pre></details>` : ''}`;
   document.querySelectorAll('.tier').forEach((b) => b.onclick = () => {
@@ -843,8 +844,6 @@ function render() {
   if ($('sendZi')) $('sendZi').onclick = () => openZi(rows.length);
   if ($('metToggle')) $('metToggle').onclick = () => {
     metOnly = !metOnly;
-    // Make sure every tier that holds a met-before attendee is visible
-    if (metOnly) r.ranked.filter((x) => x.metBefore).forEach((x) => selectedTiers.add(tierOf(x)));
     render();
   };
   document.querySelectorAll('tr.item').forEach((tr) => tr.onclick = (e) => {
@@ -857,12 +856,12 @@ function render() {
 function ziSelection() { return { tiers: [...selectedTiers], met: metOnly }; }
 function openZi(n) {
   const r = lastResult, sel = ziSelection();
-  const label = sel.tiers.map((t) => t[0].toUpperCase() + t.slice(1)).join(' + ');
-  $('ziName').value = `${r.eventName} - ${label}${sel.met ? ' - Met before' : ''}`.slice(0, 100);
+  const label = [...sel.tiers.map((t) => t[0].toUpperCase() + t.slice(1)), ...(sel.met ? ['Met before'] : [])].join(' + ');
+  $('ziName').value = `${r.eventName} - ${label}`.slice(0, 100);
   $('ziDest').innerHTML = '<option value="">New audience</option>' + (r.audiences || []).map((a) => `<option value="${esc(a.audienceId)}">Update existing: ${esc(a.name)}</option>`).join('');
   $('ziDest').onchange = () => { $('ziNameField').style.display = $('ziDest').value ? 'none' : ''; $('ziGo').textContent = $('ziDest').value ? 'Update audience' : 'Create audience'; };
   $('ziDest').onchange();
-  $('ziFacts').innerHTML = `<b>${n}</b> attendees (${esc(label)}${sel.met ? ', met before only' : ''}) from <b>${esc(r.eventName)}</b>.<br>
+  $('ziFacts').innerHTML = `<b>${n}</b> attendees (${esc(label)}) from <b>${esc(r.eventName)}</b>.<br>
     Each row is linked to its ZoomInfo person by Contact ID, so ZoomInfo fills its own columns (name, title, management level, email and phone). Our columns: fit score and tier, why reach out, ZoomInfo signals, meeting note, event.<br>
     Credits: finding the Contact IDs uses ZoomInfo's free contact search. Revealing emails or phone numbers inside GTM Studio may use ZoomInfo credits.`;
   $('ziStatus').textContent = ''; $('ziGo').disabled = true;
