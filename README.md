@@ -6,7 +6,7 @@ Built on the **ZoomInfo GTM.AI MCP** (`https://mcp.zoominfo.com/mcp`). A 3-minut
 
 ## The flow
 
-1. **Attendees.** Name the event, upload the attendee CSV (name, title, company; an optional domain/website column improves matching) and check it in a spreadsheet-style preview. You can edit cells, delete rows or add rows before confirming.
+1. **Attendees.** Type the event name (required; nothing is prefilled), upload the attendee CSV (name, title, company; an optional domain/website column improves matching) and check it in a spreadsheet-style preview. You can edit cells, delete rows or add rows before confirming.
 2. **Context.** Three saved documents tell the app what you sell, plus your meeting notes:
    - **Our company**, **Product / service** and **Ideal customer profile**: upload a .md/.txt file or type. An LLM reads each one and shows what it understood as chips (features, buyers, ICP criteria). They're saved and reused for every run until you change them.
    - **Meeting notes**: type, paste, or upload .txt/.md/.docx. Each note becomes chips (who, company, when, pain, interest, objection, next step). Notes are saved and apply to every run.
@@ -61,7 +61,7 @@ node server.js               # http://localhost:3000
 - Without an OpenRouter key, the ICP is read with keyword rules and the reasons are rule-based one-liners.
 - Behind a corporate proxy: `NODE_USE_ENV_PROXY=1 node server.js` (Node 22.21+).
 
-**Try it fast:** step 1 → "Use the sample list (105 SaaStr speakers)"; step 2 → "Load sample context + notes (Pipewise)". The sample notes are fictional and exist so the demo shows "Met before" rows.
+**Try it fast:** in step 1, type an event name and upload `data/saastr_speakers.csv` (105 public SaaStr speakers); in step 2, click "Load sample context + notes (Pipewise)". The sample notes are fictional and exist so the demo shows "Met before" rows.
 
 ## Data on disk (not committed)
 

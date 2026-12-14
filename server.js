@@ -202,7 +202,7 @@ async function runJob(job, { csv, icp, mode, topN, enrichContacts, eventName, ev
   job.result = {
     runId: job.id,
     context: context || null,
-    eventName: eventName || 'Untitled event',
+    eventName,
     eventDate: eventDate || '',
     createdAt: new Date().toISOString(),
     source,
@@ -301,9 +301,6 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'index.html')), 'text/html; charset=utf-8');
     }
-    if (req.method === 'GET' && url.pathname === '/sample.csv') {
-      return send(res, 200, fs.readFileSync(path.join(__dirname, 'data', 'saastr_speakers.csv')), 'text/csv; charset=utf-8');
-    }
     if (req.method === 'GET' && url.pathname === '/sample-context/notes') {
       const dir = path.join(__dirname, 'data', 'sample-context', 'notes');
       const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.md')) : [];
@@ -390,6 +387,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/jobs') {
       const body = await readBody(req);
+      if (!String(body.eventName || '').trim()) return send(res, 400, { error: 'An event name is required' });
       const id = crypto.randomUUID();
       const job = { id, status: 'running', log: [], result: null, error: null };
       jobs.set(id, job);

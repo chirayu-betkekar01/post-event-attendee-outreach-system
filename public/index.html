@@ -257,7 +257,7 @@
         <h2>Event</h2>
         <div class="field">
           <label class="f" for="evName">Event name</label>
-          <input type="text" id="evName" placeholder="e.g. SaaStr Annual 2026" autocomplete="off">
+          <input type="text" id="evName" placeholder="Event name" autocomplete="off">
         </div>
         <div class="field">
           <label class="f" for="evDate">Event date <span style="font-weight:400">(optional)</span></label>
@@ -271,8 +271,6 @@
         </label>
         <div class="fileinfo" id="fileinfo"></div>
         <div class="mapping" id="mapping"></div>
-        <div class="or">or</div>
-        <div style="text-align:center"><button class="linkbtn" id="loadSample">Use the sample list (105 SaaStr speakers)</button></div>
       </div>
 
       <div class="panel">
@@ -448,10 +446,6 @@ function loadCsv(text, fileName) {
   Object.assign(state, { csvText: text, fileName, header: rows[0] || [], rows: rows.slice(1), edits: 0, undo: [], editedCells: new Set() });
   state.roles = detectRoles(state.header);
   state.attendeeCount = state.rows.length;
-  if (!$('evName').value.trim()) {
-    $('evName').value = fileName === 'saastr_speakers.csv' ? 'SaaStr Annual 2026'
-      : fileName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
-  }
   renderPreview(); validate1();
 }
 
@@ -548,7 +542,6 @@ const drop = $('drop');
 ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) readFile(f); });
-$('loadSample').onclick = async () => loadCsv(await (await fetch('/sample.csv')).text(), 'saastr_speakers.csv');
 
 $('confirm1').onclick = () => {
   const ev = $('evName').value.trim();
